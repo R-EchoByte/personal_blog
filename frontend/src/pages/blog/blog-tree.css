@@ -1,0 +1,130 @@
+.blog-sidebar-head {
+  padding: 18px 18px 14px;
+  border-bottom: 1px solid #eceff3;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.blog-sidebar-head p,
+.blog-sidebar-head span {
+  margin: 0;
+}
+
+.blog-sidebar-head p {
+  font-size: 14px;
+  font-weight: 700;
+  color: #111827;
+}
+
+.blog-sidebar-head span {
+  font-size: 12px;
+  color: #7b8593;
+}
+
+.blog-sidebar-scroll {
+  min-height: 0;
+  overflow: auto;
+  padding: 12px 12px 20px;
+}
+
+.blog-tree-branch,
+.blog-tree-group {
+  display: grid;
+  gap: 4px;
+}
+
+.blog-tree-folder,
+.blog-tree-note {
+  width: 100%;
+  min-height: 36px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-right: 12px;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.blog-tree-folder:hover,
+.blog-tree-note:hover {
+  background: #eef3f8;
+}
+
+.blog-tree-note.is-active {
+  background: #e6edf8;
+}
+
+.blog-tree-caret {
+  width: 14px;
+  flex: 0 0 14px;
+  color: #7a8492;
+  transform: rotate(-90deg);
+  transition: transform 120ms ease;
+}
+
+.blog-tree-caret.is-open {
+  transform: rotate(0deg);
+}
+
+.blog-tree-folder-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 500;
+  color: #334155;
+}
+
+.blog-tree-note-type {
+  width: 28px;
+  flex: 0 0 28px;
+  height: 18px;
+  border-radius: 999px;
+  background: #f2f5f8;
+  color: #5f6f85;
+  font-size: 9px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.blog-tree-note-text {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.blog-tree-note-text strong,
+.blog-tree-note-text span {
+  margin: 0;
+}
+
+.blog-tree-note-text strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+  color: #1f2937;
+}
+
+.blog-tree-note-text span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: #6b7280;
+}

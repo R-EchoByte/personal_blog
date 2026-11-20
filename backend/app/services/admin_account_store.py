@@ -13,6 +13,11 @@ from .admin_auth_models import CurrentAccount
 MANAGED_ROLES: tuple[AccountRole, ...] = ("admin", "user")
 
 
+class SystemAccountRecord(TypedDict):
+    username: str
+    password_hash: str
+
+
 class ManagedAccountRecord(TypedDict):
     username: str
     password_hash: str
@@ -20,7 +25,28 @@ class ManagedAccountRecord(TypedDict):
 
 
 class AccountStore(TypedDict):
+    system: SystemAccountRecord | None
     accounts: list[ManagedAccountRecord]
+
+
+def _coerce_system_account(item: object) -> SystemAccountRecord | None:
+    if not isinstance(item, Mapping):
+        return None
+
+    item_mapping = cast(Mapping[str, object], item)
+    username = item_mapping.get("username")
+    password_hash = item_mapping.get("password_hash")
+    if not isinstance(username, str) or not isinstance(password_hash, str):
+        return None
+
+    normalized_username = username.strip()
+    if not normalized_username:
+        return None
+
+    return {
+        "username": normalized_username,
+        "password_hash": password_hash,
+    }
 
 
 def _coerce_account_item(item: object) -> ManagedAccountRecord | None:
@@ -47,12 +73,13 @@ def _coerce_account_item(item: object) -> ManagedAccountRecord | None:
 
 def _sanitize_accounts(
     accounts: list[ManagedAccountRecord],
+    system_username: str,
 ) -> list[ManagedAccountRecord]:
     sanitized_accounts: list[ManagedAccountRecord] = []
     seen_usernames: set[str] = set()
     for account in accounts:
         username = account["username"].strip()
-        if not username or username == settings.admin_username:
+        if not username or username == system_username:
             continue
         if username in seen_usernames:
             continue
@@ -74,6 +101,12 @@ def _normalize_store_payload(payload: object) -> AccountStore:
         else None
     )
 
+    system = payload_mapping.get("system") if payload_mapping else None
+    normalized_system = _coerce_system_account(system)
+    system_username = (
+        normalized_system["username"] if normalized_system else settings.admin_username
+    )
+
     accounts = payload_mapping.get("accounts") if payload_mapping else None
     if isinstance(accounts, list):
         normalized_accounts = [
@@ -81,8 +114,10 @@ def _normalize_store_payload(payload: object) -> AccountStore:
             for item in accounts
             if (normalized := _coerce_account_item(item)) is not None
         ]
-        if normalized_accounts:
-            return {"accounts": _sanitize_accounts(normalized_accounts)}
+        return {
+            "system": normalized_system,
+            "accounts": _sanitize_accounts(normalized_accounts, system_username),
+        }
 
     managed_admins = payload_mapping.get("managed_admins") if payload_mapping else None
     if isinstance(managed_admins, list):
@@ -106,18 +141,25 @@ def _normalize_store_payload(payload: object) -> AccountStore:
                     }
                 )
         if normalized_admins:
-            return {"accounts": _sanitize_accounts(normalized_admins)}
+            return {
+                "system": normalized_system,
+                "accounts": _sanitize_accounts(normalized_admins, system_username),
+            }
 
     if payload_mapping and (
         normalized_account := _coerce_account_item(payload_mapping)
     ) is not None:
-        return {"accounts": _sanitize_accounts([normalized_account])}
+        return {
+            "system": normalized_system,
+            "accounts": _sanitize_accounts([normalized_account], system_username),
+        }
 
     if payload_mapping:
         username = payload_mapping.get("username")
         password_hash = payload_mapping.get("password_hash")
         if isinstance(username, str) and isinstance(password_hash, str):
             return {
+                "system": normalized_system,
                 "accounts": _sanitize_accounts(
                     [
                         {
@@ -125,11 +167,12 @@ def _normalize_store_payload(payload: object) -> AccountStore:
                             "password_hash": password_hash,
                             "role": "admin",
                         }
-                    ]
+                    ],
+                    system_username,
                 )
             }
 
-    return {"accounts": []}
+    return {"system": normalized_system, "accounts": []}
 
 
 def write_account_store(store: AccountStore) -> None:
@@ -151,13 +194,24 @@ def read_account_store() -> AccountStore:
         write_account_store(store)
         return store
 
-    store: AccountStore = {"accounts": []}
+    store: AccountStore = {"system": None, "accounts": []}
     write_account_store(store)
     return store
 
 
 def managed_accounts() -> list[ManagedAccountRecord]:
     return read_account_store()["accounts"]
+
+
+def system_account_override() -> SystemAccountRecord | None:
+    return read_account_store()["system"]
+
+
+def system_account_username() -> str:
+    override = system_account_override()
+    if override is not None:
+        return override["username"]
+    return settings.admin_username
 
 
 def find_managed_account(username: str) -> ManagedAccountRecord | None:
@@ -168,7 +222,7 @@ def find_managed_account(username: str) -> ManagedAccountRecord | None:
 
 
 def system_account() -> CurrentAccount:
-    return CurrentAccount(username=settings.admin_username, role="system")
+    return CurrentAccount(username=system_account_username(), role="system")
 
 
 def managed_account_to_current(item: ManagedAccountRecord) -> CurrentAccount:
@@ -176,7 +230,7 @@ def managed_account_to_current(item: ManagedAccountRecord) -> CurrentAccount:
 
 
 def resolve_account(username: str) -> CurrentAccount | None:
-    if username == settings.admin_username:
+    if username == system_account_username():
         return system_account()
 
     managed_account = find_managed_account(username)

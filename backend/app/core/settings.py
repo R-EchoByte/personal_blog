@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     admin_password_hash: str = ""
     admin_token_secret: str = "personal-blog-admin-secret"
     admin_token_ttl_hours: int = 24
+    movie_source_sites: str = "https://bfzyapi.com,https://cj.lziapi.com,https://360zy.com"
     public_site_url: str = "https://resohub.top"
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")

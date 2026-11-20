@@ -1,14 +1,15 @@
 import { useState } from "react";
 
 import { getAccountRoleLabel, useTimedMessage } from "./accountUtils";
-import type { AdminAccount } from "./types";
+import type { AdminAccount, AdminAccountUpdatePayload } from "./types";
 
 type Props = {
   accounts: AdminAccount[];
   actionBusy: boolean;
+  currentUsername: string;
   onUpdateAccount: (
     username: string,
-    payload: { newPassword?: string; newRole?: "admin" | "user" },
+    payload: AdminAccountUpdatePayload,
   ) => Promise<boolean>;
   onDeleteAdminAccount: (username: string) => Promise<boolean>;
 };
@@ -16,10 +17,12 @@ type Props = {
 export function SoftwareAccountListPanel({
   accounts,
   actionBusy,
+  currentUsername,
   onUpdateAccount,
   onDeleteAdminAccount,
 }: Props) {
   const [editingAccount, setEditingAccount] = useState("");
+  const [editingAccountUsername, setEditingAccountUsername] = useState("");
   const [editingAccountPassword, setEditingAccountPassword] = useState("");
   const [editingAccountRole, setEditingAccountRole] = useState<"admin" | "user">(
     "user",
@@ -28,8 +31,8 @@ export function SoftwareAccountListPanel({
   const { message, showMessage } = useTimedMessage();
 
   const startAccountEdit = (account: AdminAccount) => {
-    if (account.role === "system") return;
     setEditingAccount(account.username);
+    setEditingAccountUsername(account.username);
     setEditingAccountRole(account.role === "admin" ? "admin" : "user");
     setEditingAccountPassword("");
     setShowResetPassword(false);
@@ -37,6 +40,7 @@ export function SoftwareAccountListPanel({
 
   const cancelEditing = () => {
     setEditingAccount("");
+    setEditingAccountUsername("");
     setEditingAccountPassword("");
     setShowResetPassword(false);
   };
@@ -69,18 +73,22 @@ export function SoftwareAccountListPanel({
               </div>
               <div className="software-account-card-meta">
                 <span>上传文件 {account.resource_count}</span>
-                <span>{account.role === "system" ? "受保护账号" : "可管理账号"}</span>
+                <span>{account.role === "system" ? "系统账号" : "可管理账号"}</span>
               </div>
               <div className="software-card-actions">
-                {account.role !== "system" ? (
-                  <button
-                    type="button"
-                    className="software-muted-btn"
-                    onClick={() => startAccountEdit(account)}
-                  >
-                    {editingAccount === account.username ? "正在编辑" : "编辑"}
-                  </button>
-                ) : null}
+                <button
+                  type="button"
+                  className="software-muted-btn"
+                  onClick={() => {
+                    if (account.is_current && account.role !== "system") {
+                      showMessage("当前登录账号请在当前账号表单中修改。");
+                      return;
+                    }
+                    startAccountEdit(account);
+                  }}
+                >
+                  {editingAccount === account.username ? "正在编辑" : "编辑"}
+                </button>
                 {account.role !== "system" && !account.is_current ? (
                   <button
                     type="button"
@@ -117,16 +125,34 @@ export function SoftwareAccountListPanel({
             </div>
             <p className="software-admin-login-copy">
               当前账号：{editingAccountRecord.username}
+              {editingAccountRecord.username === currentUsername
+                ? " · 当前登录"
+                : ""}
             </p>
             <form
               className="software-account-inline-form"
               onSubmit={async (event) => {
                 event.preventDefault();
+                const trimmedUsername = editingAccountUsername.trim();
+                if (trimmedUsername.length < 3) {
+                  showMessage("账号至少 3 位，别拿空壳子糊弄系统。");
+                  return;
+                }
                 if (
+                  editingAccountRecord.role !== "system" &&
                   !showResetPassword &&
-                  editingAccountRole === editingAccountRecord.role
+                  editingAccountRole === editingAccountRecord.role &&
+                  trimmedUsername === editingAccountRecord.username
                 ) {
                   showMessage("你啥都没改就提交，纯属瞎忙活。");
+                  return;
+                }
+                if (
+                  editingAccountRecord.role === "system" &&
+                  !showResetPassword &&
+                  trimmedUsername === editingAccountRecord.username
+                ) {
+                  showMessage("系统管理员账号和密码都没改，这次提交没意义。");
                   return;
                 }
                 if (showResetPassword && editingAccountPassword.trim().length < 8) {
@@ -134,8 +160,15 @@ export function SoftwareAccountListPanel({
                   return;
                 }
                 const updated = await onUpdateAccount(editingAccount, {
+                  newUsername:
+                    trimmedUsername !== editingAccountRecord.username
+                      ? trimmedUsername
+                      : undefined,
                   newPassword: showResetPassword ? editingAccountPassword : undefined,
-                  newRole: editingAccountRole,
+                  newRole:
+                    editingAccountRecord.role === "system"
+                      ? undefined
+                      : editingAccountRole,
                 });
                 if (updated) {
                   cancelEditing();
@@ -144,17 +177,35 @@ export function SoftwareAccountListPanel({
             >
               <div className="software-account-inline-grid">
                 <label>
-                  <span>账号角色</span>
-                  <select
-                    value={editingAccountRole}
+                  <span>{editingAccountRecord.role === "system" ? "账号名" : "账号"}</span>
+                  <input
+                    type="text"
+                    value={editingAccountUsername}
                     onChange={(event) =>
-                      setEditingAccountRole(event.target.value as "admin" | "user")
+                      setEditingAccountUsername(event.target.value)
                     }
-                  >
-                    <option value="user">普通用户</option>
-                    <option value="admin">普通管理员</option>
-                  </select>
+                    placeholder="请输入账号名"
+                  />
                 </label>
+                {editingAccountRecord.role === "system" ? (
+                  <label>
+                    <span>账号角色</span>
+                    <input type="text" value="系统管理员" readOnly />
+                  </label>
+                ) : (
+                  <label>
+                    <span>账号角色</span>
+                    <select
+                      value={editingAccountRole}
+                      onChange={(event) =>
+                        setEditingAccountRole(event.target.value as "admin" | "user")
+                      }
+                    >
+                      <option value="user">普通用户</option>
+                      <option value="admin">普通管理员</option>
+                    </select>
+                  </label>
+                )}
                 <div className="software-account-inline-password">
                   <span>密码操作</span>
                   <button

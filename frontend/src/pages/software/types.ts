@@ -53,6 +53,12 @@ export type AdminAccount = {
   resource_count: number;
 };
 
+export type AdminAccountUpdatePayload = {
+  newUsername?: string;
+  newPassword?: string;
+  newRole?: "admin" | "user";
+};
+
 export type AdminLoginResponse = {
   access_token: string;
   token_type: string;

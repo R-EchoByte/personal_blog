@@ -8,7 +8,7 @@ BACKEND_PYTHON := $(BACKEND_DIR)/$(BACKEND_VENV)/bin/python
 BACKEND_DIST := $(BACKEND_DIR)/dist/personal_blog
 BACKEND_DIST_EXE := $(BACKEND_DIR)/dist/personal_blog.exe
 APP_PORT ?= 7869
-SMOKE_PORT ?= 7869
+SMOKE_PORT ?= 7870
 SYSTEMD_SERVICE_NAME ?= personal-blog
 SYSTEMD_SERVICE_PATH ?= /etc/systemd/system/$(SYSTEMD_SERVICE_NAME).service
 WATCHDOG_SERVICE_NAME ?= $(SYSTEMD_SERVICE_NAME)-watchdog
@@ -33,14 +33,14 @@ help:
 	@echo "  make backend-package   # 生成 PyInstaller 产物"
 	@echo "  make package           # 执行完整打包流程"
 	@echo "  make show-version      # 输出打包产物版本"
-	@echo "  make smoke             # 对打包产物做本机冒烟测试（默认端口 $(SMOKE_PORT)）"
+	@echo "  make smoke             # 对打包产物做本机冒烟测试（默认端口 $(SMOKE_PORT)，避开运行中服务）"
 	@echo "  make install-systemd   # 安装 systemd 服务模板"
 	@echo "  make install-watchdog  # 安装 systemd 健康巡检定时器"
 	@echo "  make install-nginx     # 安装 nginx 反代模板"
 	@echo "  make restart-service   # 重启 systemd 服务"
 	@echo "  make status-service    # 查看 systemd 服务状态"
 	@echo "  make status-watchdog   # 查看健康巡检定时器状态"
-	@echo "  make deploy            # 执行 package + smoke + 服务安装/重启"
+	@echo "  make deploy            # 服务器端: package + smoke + 服务安装/重启（nginx 请用 scripts/deploy.sh 或 install-nginx）"
 	@echo "  make clean             # 清理 build/dist"
 
 preflight:
@@ -132,7 +132,7 @@ status-service:
 status-watchdog:
 	sudo systemctl status $(WATCHDOG_TIMER_NAME) --no-pager
 
-deploy: package smoke install-systemd install-watchdog install-nginx restart-service status-service status-watchdog
+deploy: package smoke install-systemd install-watchdog restart-service status-service status-watchdog
 
 clean:
 	rm -rf $(BACKEND_DIR)/build

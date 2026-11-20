@@ -1,8 +1,10 @@
 import { lazy, Suspense, type ReactElement } from "react";
 
 const HomePage = lazy(() => import("../pages/HomePage"));
-const FeaturePendingPage = lazy(() => import("../pages/FeaturePendingPage"));
+const AiToolsPage = lazy(() => import("../pages/AiToolsPage"));
+const BlogPage = lazy(() => import("../pages/BlogPage"));
 const MoviesPage = lazy(() => import("../pages/MoviesPage"));
+const MoviePlayerPage = lazy(() => import("../pages/MoviePlayerPage"));
 const NotFoundPage = lazy(() => import("../pages/NotFoundPage"));
 const SoftwareAccountAdminPage = lazy(
   () => import("../pages/SoftwareAccountAdminPage"),
@@ -12,13 +14,14 @@ const SoftwarePage = lazy(() => import("../pages/SoftwarePage"));
 
 const routeImporters = {
   "/": () => import("../pages/HomePage"),
-  "/blog": () => import("../pages/FeaturePendingPage"),
-  "/ai": () => import("../pages/FeaturePendingPage"),
+  "/blog": () => import("../pages/BlogPage"),
+  "/ai": () => import("../pages/AiToolsPage"),
   "/software": () => import("../pages/SoftwarePage"),
   "/software/admin": () => import("../pages/SoftwareAdminPage"),
   "/software/admin/accounts": () => import("../pages/SoftwareAccountAdminPage"),
   "/movies": () => import("../pages/MoviesPage"),
   "*": () => import("../pages/NotFoundPage"),
+  "/movies/play": () => import("../pages/MoviePlayerPage"),
 } as const;
 
 const prefetchedRoutes = new Set<string>();
@@ -41,11 +44,12 @@ export function preloadRoute(path: string) {
 
 export const lazyRouteElements = {
   home: withSuspense(<HomePage />),
-  blog: withSuspense(<FeaturePendingPage title="Blog" />),
-  ai: withSuspense(<FeaturePendingPage title="AI 工具" />),
+  blog: withSuspense(<BlogPage />),
+  ai: withSuspense(<AiToolsPage />),
   software: withSuspense(<SoftwarePage />),
   softwareAdmin: withSuspense(<SoftwareAdminPage />),
   softwareAccountAdmin: withSuspense(<SoftwareAccountAdminPage />),
   movies: withSuspense(<MoviesPage />),
   notFound: withSuspense(<NotFoundPage />),
+  moviePlayer: withSuspense(<MoviePlayerPage />),
 } as const;

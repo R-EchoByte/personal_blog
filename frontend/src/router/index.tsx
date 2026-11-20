@@ -15,6 +15,7 @@ export const router = createBrowserRouter([
       { path: "software/admin", element: lazyRouteElements.softwareAdmin },
       { path: "software/admin/accounts", element: lazyRouteElements.softwareAccountAdmin },
       { path: "movies", element: lazyRouteElements.movies },
+      { path: "movies/play", element: lazyRouteElements.moviePlayer },
       { path: "*", element: lazyRouteElements.notFound },
     ],
   },

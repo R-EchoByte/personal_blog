@@ -81,8 +81,8 @@ export default function SoftwareAdminPage() {
           admin.clearFeedback();
           setLoginPassword(value);
         },
-        onSubmit: async () => {
-          const loggedIn = await admin.handleLogin(loginUsername, loginPassword);
+        onSubmit: async (username, password) => {
+          const loggedIn = await admin.handleLogin(username, password);
           if (loggedIn) {
             setLoginPassword("");
           }

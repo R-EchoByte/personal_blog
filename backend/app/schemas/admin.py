@@ -50,6 +50,7 @@ class AdminAccountCreateRequest(BaseModel):
 
 
 class AdminAccountUpdateRequest(BaseModel):
+    new_username: str | None = Field(default=None, min_length=3, max_length=64)
     new_password: str | None = Field(default=None, min_length=8, max_length=128)
     new_role: Literal["admin", "user"] | None = None
 

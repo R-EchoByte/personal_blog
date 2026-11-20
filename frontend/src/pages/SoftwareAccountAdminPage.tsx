@@ -87,10 +87,10 @@ export default function SoftwareAccountAdminPage() {
           admin.clearFeedback();
           setLoginPassword(value);
         },
-        onSubmit: async () => {
+        onSubmit: async (username, password) => {
           const loggedIn = await admin.handleAccountCenterLogin(
-            loginUsername,
-            loginPassword,
+            username,
+            password,
           );
           if (loggedIn) {
             setLoginPassword("");

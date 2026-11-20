@@ -1,430 +1,631 @@
-import { useEffect, useMemo, useState } from "react";
+import {
+  type FormEvent,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Link } from "react-router-dom";
 
+import { apiGet, resolveApiUrl } from "../services/api";
 import "./MoviesPage.css";
 
-type MovieCategory = "全部" | "电视剧" | "综艺" | "电影" | "动漫";
-type SideMenu = "首页" | "电视剧" | "综艺" | "电影" | "动漫";
-type SortMode = "推荐" | "评分" | "热度" | "更新";
+type SourceKey = "all" | "bfzy" | "360" | "lzi";
+type SortMode = "updated_desc" | "hot";
+type TimeRange = "all" | "24h" | "7d" | "30d";
 
-type MovieCard = {
-  id: string;
-  title: string;
-  subtitle: string;
-  description: string;
-  people: string[];
-  updateText: string;
-  badge: string;
-  heatText: string;
-  rating: number;
-  category: MovieCategory;
-  cover: string;
-  episodes: number;
+type MovieFacet = {
+  value: string;
+  label: string;
 };
 
-const CATEGORY_TABS: MovieCategory[] = [
-  "全部",
-  "电视剧",
-  "综艺",
-  "电影",
-  "动漫",
+type MovieSourceStatus = {
+  source_site: Exclude<SourceKey, "all">;
+  source_name: string;
+  status: "ok" | "failed";
+};
+
+type MovieCatalogItem = {
+  source_site: Exclude<SourceKey, "all">;
+  source_name: string;
+  movie_id: string;
+  name: string;
+  cover: string;
+  type_id: string;
+  type_name: string;
+  updated_at: string;
+  remark: string;
+  detail_available: boolean;
+  hits: number | null;
+};
+
+type MovieCatalogPage = {
+  items: MovieCatalogItem[];
+  page: number;
+  page_size: number;
+  source_site: SourceKey;
+  source_quota: number;
+  partial: boolean;
+  upstream_has_more: boolean;
+  has_more: boolean;
+  source_statuses: MovieSourceStatus[];
+  categories: MovieFacet[];
+  content_kinds: MovieFacet[];
+  years: number[];
+  sort_applied: SortMode;
+  hot_status: "" | "ready" | "fallback";
+};
+
+type PendingPage = {
+  page: number;
+  items: MovieCatalogItem[];
+  sourceStatuses: MovieSourceStatus[];
+};
+
+type FilterButtonProps = {
+  active: boolean;
+  label: string;
+  onClick: () => void;
+};
+
+type MoviePosterProps = {
+  item: MovieCatalogItem;
+};
+
+const SOURCES: { key: SourceKey; label: string }[] = [
+  { key: "all", label: "全部可播放来源" },
+  { key: "bfzy", label: "暴风" },
+  { key: "360", label: "360" },
 ];
 
-const SIDE_MENUS: SideMenu[] = ["首页", "电视剧", "电影", "综艺", "动漫"];
-const SORT_TABS: SortMode[] = ["推荐", "评分", "热度", "更新"];
-
-const MOVIES: MovieCard[] = [
-  {
-    id: "scan",
-    title: "扫恶·首播",
-    subtitle: "电影热搜榜第1名",
-    description: "罪案高能，节奏紧凑。",
-    people: ["张译", "王千源", "陈雨锶"],
-    updateText: "更新至14集",
-    badge: "上新",
-    heatText: "实时热度 28万",
-    rating: 9.1,
-    category: "电影",
-    cover: "/bj1.png",
-    episodes: 14,
-  },
-  {
-    id: "night-runner",
-    title: "一人之下·此人朝南极高",
-    subtitle: "没有不可爱的义务",
-    description: "动作奇幻，镜头凌厉。",
-    people: ["夏侯落枫", "彭尧", "小连杀"],
-    updateText: "更新至13集",
-    badge: "限免中",
-    heatText: "追更人数 12万",
-    rating: 8.8,
-    category: "动漫",
-    cover: "/bj2.png",
-    episodes: 13,
-  },
-  {
-    id: "flame",
-    title: "她的盛焰",
-    subtitle: "都市悬疑",
-    description: "双女主线，反转密集。",
-    people: ["热依扎", "李一桐", "陈都灵"],
-    updateText: "更新至17集",
-    badge: "限免中",
-    heatText: "实时热度 22万",
-    rating: 8.9,
-    category: "电视剧",
-    cover: "/bj3.png",
-    episodes: 17,
-  },
-  {
-    id: "minecraft",
-    title: "海龟兄妹2·校弹来袭",
-    subtitle: "地下泳池造避难所！",
-    description: "创意冒险，节奏轻快。",
-    people: ["海龟兄妹", "校弹", "方块工坊"],
-    updateText: "更新至191集",
-    badge: "独播",
-    heatText: "播放量破千万",
-    rating: 8.5,
-    category: "综艺",
-    cover: "/bj5.png",
-    episodes: 191,
-  },
-  {
-    id: "battle",
-    title: "斗破苍穹·斗圣萧炎",
-    subtitle: "犯我星陨者，杀无赦",
-    description: "爽感战斗，特效拉满。",
-    people: ["萧炎", "药老", "美杜莎"],
-    updateText: "更新至191集",
-    badge: "限免中",
-    heatText: "榜单TOP 3",
-    rating: 9.0,
-    category: "动漫",
-    cover: "/bj1.png",
-    episodes: 191,
-  },
-  {
-    id: "youth",
-    title: "纯真年代·越品越好嗑",
-    subtitle: "黄昏为刃，秘密为甲",
-    description: "青春群像，情绪细腻。",
-    people: ["张凌赫", "赵今麦", "章若楠"],
-    updateText: "全29集",
-    badge: "限免中",
-    heatText: "新剧榜第2",
-    rating: 8.7,
-    category: "电视剧",
-    cover: "/bj2.png",
-    episodes: 29,
-  },
-  {
-    id: "race",
-    title: "极速赛点",
-    subtitle: "巅峰车手同场竞技",
-    description: "赛事现场，热血拉满。",
-    people: ["维斯塔潘", "勒克莱尔", "诺里斯"],
-    updateText: "更新至4集",
-    badge: "直播回看",
-    heatText: "体育专区",
-    rating: 8.3,
-    category: "综艺",
-    cover: "/bj5.png",
-    episodes: 4,
-  },
+const TIME_RANGES: { value: TimeRange; label: string }[] = [
+  { value: "all", label: "全部" },
+  { value: "24h", label: "近 24 小时" },
+  { value: "7d", label: "近 7 天" },
+  { value: "30d", label: "近 30 天" },
 ];
 
-function formatEpisode(index: number): string {
-  return `第${index + 1}集`;
+function buildCatalogPath(
+  page: number,
+  sourceSite: SourceKey,
+  category: string,
+  contentKind: string,
+  timeRange: TimeRange,
+  year: number | null,
+  sort: SortMode,
+  query: string,
+): string {
+  const params = new URLSearchParams({
+    page: String(page),
+    source_site: sourceSite,
+    time_range: timeRange,
+    sort,
+  });
+  if (category) params.set("category", category);
+  if (contentKind) params.set("content_kind", contentKind);
+  if (year !== null) params.set("year", String(year));
+  if (query) params.set("query", query);
+  return `/api/v1/movies/catalog?${params}`;
 }
 
-function normalizeSearchText(text: string): string {
-  return text.trim().toLowerCase().replace(/\s+/g, " ");
+function movieHref(movie: MovieCatalogItem): string {
+  return `/movies/play?${new URLSearchParams({
+    source_site: movie.source_site,
+    movie_id: movie.movie_id,
+  })}`;
+}
+
+function FilterButton({ active, label, onClick }: FilterButtonProps) {
+  return (
+    <button
+      type="button"
+      className={active ? "moviehub-filter is-active" : "moviehub-filter"}
+      aria-pressed={active}
+      onClick={onClick}
+    >
+      {label}
+    </button>
+  );
+}
+
+function MoviePoster({ item }: MoviePosterProps) {
+  const [failed, setFailed] = useState(!item.cover);
+
+  useEffect(() => {
+    setFailed(!item.cover);
+  }, [item.cover]);
+
+  if (failed) {
+    return (
+      <div className="moviehub-poster is-fallback" aria-label={`${item.name} 海报`}>
+        <span>{item.name.slice(0, 1)}</span>
+        <small>{item.type_name}</small>
+      </div>
+    );
+  }
+
+  return (
+    <div className="moviehub-poster">
+      <img
+        src={resolveApiUrl(
+          `/api/v1/movies/cover?u=${encodeURIComponent(item.cover)}`,
+        )}
+        alt={`${item.name} 海报`}
+        loading="lazy"
+        onError={() => setFailed(true)}
+      />
+    </div>
+  );
+}
+
+function MovieCardBody({ item }: MoviePosterProps) {
+  return (
+    <>
+      <MoviePoster item={item} />
+      <div className="moviehub-card-body">
+        <div className="moviehub-card-topline">
+          <span>{item.source_name}</span>
+          <span>{item.type_name}</span>
+        </div>
+        <h3 title={item.name}>{item.name}</h3>
+        <p>{item.remark || "更新信息待同步"}</p>
+        <footer>
+          <span>{item.updated_at || "更新时间未知"}</span>
+          {item.detail_available ? (
+            <span className="moviehub-card-action">点击选集</span>
+          ) : (
+            <span className="moviehub-unavailable">该来源暂不支持播放</span>
+          )}
+        </footer>
+      </div>
+    </>
+  );
 }
 
 export default function MoviesPage() {
-  const [activeCategory, setActiveCategory] = useState<MovieCategory>("全部");
-  const [searchKeyword, setSearchKeyword] = useState("");
-  const [sortMode, setSortMode] = useState<SortMode>("推荐");
-  const [activeMovieId, setActiveMovieId] = useState<string>(
-    MOVIES[0]?.id ?? "",
+  const [sourceSite, setSourceSite] = useState<SourceKey>("all");
+  const [contentKind, setContentKind] = useState("");
+  const [category, setCategory] = useState("");
+  const [timeRange, setTimeRange] = useState<TimeRange>("all");
+  const [year, setYear] = useState<number | null>(null);
+  const [sort, setSort] = useState<SortMode>("updated_desc");
+  const [searchInput, setSearchInput] = useState("");
+  const [query, setQuery] = useState("");
+  const [items, setItems] = useState<MovieCatalogItem[]>([]);
+  const [page, setPage] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [partial, setPartial] = useState(false);
+  const [contentKinds, setContentKinds] = useState<MovieFacet[]>([]);
+  const [sourceStatuses, setSourceStatuses] = useState<MovieSourceStatus[]>([]);
+  const [categories, setCategories] = useState<MovieFacet[]>([]);
+  const [years, setYears] = useState<number[]>([]);
+  const [hotStatus, setHotStatus] = useState<MovieCatalogPage["hot_status"]>("");
+  const [isLoading, setIsLoading] = useState(true);
+  const [reloadToken, setReloadToken] = useState(0);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [error, setError] = useState("");
+  const [retryPage, setRetryPage] = useState<number | null>(null);
+  const [pendingPage, setPendingPage] = useState<PendingPage | null>(null);
+  const queryKey = useMemo(
+    () =>
+      JSON.stringify({
+        sourceSite,
+        contentKind,
+        category,
+        timeRange,
+        year,
+        sort,
+        query,
+        reloadToken,
+      }),
+    [sourceSite, contentKind, category, timeRange, year, sort, query, reloadToken],
   );
-  const [activeEpisodeIndex, setActiveEpisodeIndex] = useState(0);
-  const normalizedSearchKeyword = useMemo(
-    () => normalizeSearchText(searchKeyword),
-    [searchKeyword],
+  const queryEpochRef = useRef(0);
+  const queryKeyRef = useRef(queryKey);
+  const initialControllerRef = useRef<AbortController | null>(null);
+  const moreControllerRef = useRef<AbortController | null>(null);
+  const moreRequestRef = useRef(0);
+
+  const displayedItems = useMemo(
+    () => (pendingPage ? [...items, ...pendingPage.items] : items),
+    [items, pendingPage],
   );
+  const hotAvailable = sourceSite === "bfzy" || sourceSite === "360";
+  const failedSources = sourceStatuses.filter((status) => status.status === "failed");
 
-  const filteredMovies = useMemo(() => {
-    const result = MOVIES.filter((movie) => {
-        const categoryMatched =
-          activeCategory === "全部" || movie.category === activeCategory;
-        if (!categoryMatched) return false;
+  useEffect(() => {
+    const epoch = queryEpochRef.current + 1;
+    queryEpochRef.current = epoch;
+    queryKeyRef.current = queryKey;
+    initialControllerRef.current?.abort();
+    moreControllerRef.current?.abort();
+    moreRequestRef.current += 1;
 
-        if (!normalizedSearchKeyword) return true;
+    const controller = new AbortController();
+    initialControllerRef.current = controller;
+    setIsLoading(true);
+    setIsLoadingMore(false);
+    setItems([]);
+    setPage(0);
+    setHasMore(false);
+    setPartial(false);
+    setPendingPage(null);
+    setRetryPage(null);
+    setSourceStatuses([]);
+    setError("");
 
-        const searchableText = normalizeSearchText(
-          `${movie.title} ${movie.subtitle} ${movie.description} ${movie.people.join(" ")}`,
-        );
-        return searchableText.includes(normalizedSearchKeyword);
+    apiGet<MovieCatalogPage>(
+      buildCatalogPath(1, sourceSite, category, contentKind, timeRange, year, sort, query),
+      { signal: controller.signal },
+    )
+      .then((data) => {
+        if (
+          controller.signal.aborted ||
+          queryEpochRef.current !== epoch ||
+          queryKeyRef.current !== queryKey
+        ) {
+          return;
+        }
+        setItems(data.items);
+        setPage(data.partial ? 0 : data.page);
+        setHasMore(data.has_more);
+        setPartial(data.partial);
+        setSourceStatuses(data.source_statuses);
+        setCategories(data.categories);
+        setContentKinds(data.content_kinds);
+        setYears(data.years);
+        setHotStatus(data.hot_status);
+        setRetryPage(data.partial ? data.page : null);
+      })
+      .catch((reason: unknown) => {
+        if (controller.signal.aborted || queryEpochRef.current !== epoch) return;
+        setError(reason instanceof Error ? reason.message : "片库加载失败");
+      })
+      .finally(() => {
+        if (
+          !controller.signal.aborted &&
+          queryEpochRef.current === epoch &&
+          queryKeyRef.current === queryKey
+        ) {
+          setIsLoading(false);
+        }
       });
 
-    if (sortMode === "评分") {
-      return [...result].sort((a, b) => b.rating - a.rating);
+    return () => controller.abort();
+  }, [category, queryKey, query, sourceSite, sort, timeRange, year]);
+
+  const requestPage = async (targetPage: number, isRetry: boolean) => {
+    if (isLoadingMore) return;
+    const epoch = queryEpochRef.current;
+    const requestKey = moreRequestRef.current + 1;
+    moreRequestRef.current = requestKey;
+    const controller = new AbortController();
+    moreControllerRef.current?.abort();
+    moreControllerRef.current = controller;
+    setIsLoadingMore(true);
+    setError("");
+
+    try {
+      const data = await apiGet<MovieCatalogPage>(
+        buildCatalogPath(targetPage, sourceSite, category, contentKind, timeRange, year, sort, query),
+        { signal: controller.signal },
+      );
+      if (
+        controller.signal.aborted ||
+        queryEpochRef.current !== epoch ||
+        queryKeyRef.current !== queryKey ||
+        moreRequestRef.current !== requestKey
+      ) {
+        return;
+      }
+
+      setSourceStatuses(data.source_statuses);
+      setCategories(data.categories);
+      setContentKinds(data.content_kinds);
+      setYears(data.years);
+      setHotStatus(data.hot_status);
+      setPartial(data.partial);
+      setHasMore(data.has_more);
+      if (data.partial) {
+        setPendingPage({
+          page: data.page,
+          items: data.items,
+          sourceStatuses: data.source_statuses,
+        });
+        setRetryPage(data.page);
+        return;
+      }
+
+      setItems((current) => (isRetry && targetPage === 1 ? data.items : [...current, ...data.items]));
+      setPage(data.page);
+      setPendingPage(null);
+      setRetryPage(null);
+    } catch (reason) {
+      if (controller.signal.aborted || queryEpochRef.current !== epoch) return;
+      setError(reason instanceof Error ? reason.message : "加载更多失败");
+    } finally {
+      if (
+        !controller.signal.aborted &&
+        queryEpochRef.current === epoch &&
+        queryKeyRef.current === queryKey &&
+        moreRequestRef.current === requestKey
+      ) {
+        setIsLoadingMore(false);
+      }
     }
-
-    if (sortMode === "更新") {
-      return [...result].sort((a, b) => b.episodes - a.episodes);
-    }
-
-    if (sortMode === "热度") {
-      return [...result].sort((a, b) => b.heatText.localeCompare(a.heatText));
-    }
-
-    return result;
-  }, [activeCategory, normalizedSearchKeyword, sortMode]);
-
-  useEffect(() => {
-    if (filteredMovies.length === 0) {
-      setActiveMovieId("");
-      return;
-    }
-    if (!filteredMovies.some((movie) => movie.id === activeMovieId)) {
-      setActiveMovieId(filteredMovies[0].id);
-    }
-  }, [activeMovieId, filteredMovies]);
-
-  const activeMovie = useMemo(
-    () => filteredMovies.find((movie) => movie.id === activeMovieId) ?? null,
-    [activeMovieId, filteredMovies],
-  );
-
-  const activeEpisodes = useMemo(() => {
-    if (!activeMovie) return [];
-    const count = Math.min(activeMovie.episodes, 12);
-    return Array.from({ length: count }, (_, index) => formatEpisode(index));
-  }, [activeMovie]);
-
-  useEffect(() => {
-    setActiveEpisodeIndex(0);
-  }, [activeMovieId]);
-
-  const activeSideMenu = useMemo<SideMenu>(
-    () => (activeCategory === "全部" ? "首页" : activeCategory),
-    [activeCategory],
-  );
-
-  const handleSideMenuClick = (menu: SideMenu) => {
-    setActiveCategory(menu === "首页" ? "全部" : menu);
   };
 
-  const handleMovieActivate = (movieId: string, episodeIndex = 0) => {
-    setActiveMovieId(movieId);
-    setActiveEpisodeIndex(episodeIndex);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+  const selectSource = (nextSource: SourceKey) => {
+    setSourceSite(nextSource);
+    setContentKind("");
+    setCategory("");
+    setYear(null);
+    setSort("updated_desc");
+  };
+
+  const submitSearch = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setContentKind("");
+    setCategory("");
+    setTimeRange("all");
+    setYear(null);
+    setSort("updated_desc");
+    setQuery(searchInput.trim());
+  };
+
+  const clearFilters = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setContentKind("");
+    setCategory("");
+    setTimeRange("all");
+    setYear(null);
+    setSort("updated_desc");
+    setSearchInput("");
+    setQuery("");
   };
 
   return (
     <section className="moviehub-page">
-      <main className="moviehub-main">
-        <header className="moviehub-topbar">
-          <div>
-            <p className="moviehub-eyebrow">Movie Hub</p>
-            <h1 className="moviehub-top-title">影视网</h1>
-          </div>
-          <div className="moviehub-search-panel">
-            <div className="moviehub-search-wrap">
-              <input
-                className="moviehub-search"
-                type="text"
-                placeholder="搜索影视名 / 演员 / 导演"
-                value={searchKeyword}
-                onChange={(event) => setSearchKeyword(event.target.value)}
-              />
-              {searchKeyword ? (
-                <button
-                  type="button"
-                  className="moviehub-search-clear"
-                  onClick={() => setSearchKeyword("")}
-                >
-                  清空
-                </button>
-              ) : null}
-            </div>
-            <p className="moviehub-search-result">
-              当前结果：{filteredMovies.length} 部
-            </p>
-          </div>
-          <Link className="moviehub-back-home" to="/">
+      <header className="moviehub-masthead">
+        <div className="moviehub-masthead-inner">
+          <Link className="moviehub-brand" to="/">
+            <span className="moviehub-brand-mark">▶</span>
+            <span>影视网</span>
+          </Link>
+          <nav className="moviehub-nav" aria-label="影视导航">
+            <span className="is-active">片库</span>
+            <span>精确选集</span>
+            <span>服务端中转</span>
+          </nav>
+          <form className="moviehub-search-form" onSubmit={submitSearch}>
+            <input
+              type="search"
+              value={searchInput}
+              placeholder="搜索片名"
+              aria-label="搜索片名"
+              onChange={(event) => setSearchInput(event.target.value)}
+            />
+            {searchInput || query ? (
+              <button
+                type="button"
+                aria-label="清除搜索"
+                onClick={() => {
+                  setSearchInput("");
+                  setQuery("");
+                }}
+              >
+                清除
+              </button>
+            ) : null}
+            <button type="submit">搜索</button>
+          </form>
+          <Link className="moviehub-home-link" to="/">
             返回首页
           </Link>
-        </header>
+        </div>
+      </header>
 
-        <section className="moviehub-channel">
-          <div className="moviehub-channel-head">
-            <h2>重磅热播</h2>
-            <nav className="moviehub-side-nav" aria-label="影视导航">
-              {SIDE_MENUS.map((item) => (
-                <button
-                  key={item}
-                  type="button"
-                  className={
-                    item === activeSideMenu
-                      ? "moviehub-side-item is-active"
-                      : "moviehub-side-item"
-                  }
-                  onClick={() => handleSideMenuClick(item)}
-                >
-                  <span>{item}</span>
-                </button>
-              ))}
-            </nav>
+      <section className="moviehub-filter-stage" aria-label="片库筛选">
+        <div className="moviehub-filter-inner">
+          <div className="moviehub-filter-heading">
+            <p>视频目录</p>
+            <h1>发现此刻想看的内容</h1>
           </div>
-          <div className="moviehub-categories">
-            {CATEGORY_TABS.map((tab) => (
-              <button
-                key={tab}
-                type="button"
-                className={
-                  tab === activeCategory
-                    ? "moviehub-category is-active"
-                    : "moviehub-category"
-                }
-                onClick={() => setActiveCategory(tab)}
-              >
-                {tab}
-              </button>
-            ))}
-          </div>
-          <div className="moviehub-sort-row" aria-label="排序方式">
-            {SORT_TABS.map((tab) => (
-              <button
-                key={tab}
-                type="button"
-                className={
-                  tab === sortMode
-                    ? "moviehub-sort-chip is-active"
-                    : "moviehub-sort-chip"
-                }
-                onClick={() => setSortMode(tab)}
-              >
-                {tab}
-              </button>
-            ))}
-          </div>
-        </section>
-
-        {activeMovie ? (
-          <section className="moviehub-player-strip">
-            <div className="moviehub-poster-wrap">
-              <img src={activeMovie.cover} alt={activeMovie.title} loading="lazy" />
-            </div>
-            <div className="moviehub-player-mask">
-              <p className="moviehub-player-meta">
-                正在播放 · {activeMovie.category}
-              </p>
-              <h2>{activeMovie.title}</h2>
-              <p className="moviehub-player-desc">{activeMovie.description}</p>
-              <p className="moviehub-player-people">
-                人员：{activeMovie.people.join(" / ")}
-              </p>
-              <div className="moviehub-player-actions">
-                <button
-                  type="button"
-                  className="moviehub-action-btn moviehub-action-btn-primary"
-                >
-                  立即播放
-                </button>
-                <button
-                  type="button"
-                  className="moviehub-action-btn moviehub-action-btn-secondary"
-                  onClick={() => {
-                    document
-                      .getElementById("moviehub-episode-row")
-                      ?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-                  }}
-                >
-                  查看选集
-                </button>
-                <span>{activeMovie.updateText}</span>
-              </div>
-              <div id="moviehub-episode-row" className="moviehub-episode-row">
-                {activeEpisodes.map((episode, index) => (
-                  <button
-                    key={episode}
-                    type="button"
-                    className={
-                      index === activeEpisodeIndex
-                        ? "moviehub-episode is-active"
-                        : "moviehub-episode"
-                    }
-                    onClick={() => setActiveEpisodeIndex(index)}
-                  >
-                    {episode}
-                  </button>
+          <form className="moviehub-filter-groups" onSubmit={clearFilters}>
+            <div className="moviehub-filter-row">
+              <span className="moviehub-filter-label">来源</span>
+              <div className="moviehub-filter-options">
+                {SOURCES.map((source) => (
+                  <FilterButton
+                    key={source.key}
+                    active={sourceSite === source.key}
+                    label={source.label}
+                    onClick={() => selectSource(source.key)}
+                  />
                 ))}
               </div>
             </div>
+            {contentKinds.length > 0 ? (
+              <div className="moviehub-filter-row">
+                <span className="moviehub-filter-label">种类</span>
+                <div className="moviehub-filter-options">
+                  <FilterButton
+                    active={!contentKind}
+                    label="全部"
+                    onClick={() => setContentKind("")}
+                  />
+                  {contentKinds.map((kind) => (
+                    <FilterButton
+                      key={kind.value}
+                      active={contentKind === kind.value}
+                      label={kind.label}
+                      onClick={() => {
+                        setContentKind(kind.value);
+                        setCategory("");
+                      }}
+                    />
+                  ))}
+                </div>
+              </div>
+            ) : null}
+            <div className="moviehub-filter-row">
+              <span className="moviehub-filter-label">分类</span>
+              <div className="moviehub-filter-options">
+                <FilterButton
+                  active={!category}
+                  label="全部"
+                  onClick={() => setCategory("")}
+                />
+                {categories.map((facet) => (
+                  <FilterButton
+                    key={facet.value}
+                    active={category === facet.value}
+                    label={facet.label}
+                    onClick={() => setCategory(facet.value)}
+                  />
+                ))}
+              </div>
+            </div>
+            <div className="moviehub-filter-row">
+              <span className="moviehub-filter-label">更新时间</span>
+              <div className="moviehub-filter-options">
+                {TIME_RANGES.map((option) => (
+                  <FilterButton
+                    key={option.value}
+                    active={timeRange === option.value}
+                    label={option.label}
+                    onClick={() => setTimeRange(option.value)}
+                  />
+                ))}
+              </div>
+            </div>
+            {years.length > 0 ? (
+              <div className="moviehub-filter-row">
+                <span className="moviehub-filter-label">更新年份</span>
+                <div className="moviehub-filter-options">
+                  <FilterButton
+                    active={year === null}
+                    label="全部"
+                    onClick={() => setYear(null)}
+                  />
+                  {years.map((option) => (
+                    <FilterButton
+                      key={option}
+                      active={year === option}
+                      label={String(option)}
+                      onClick={() => setYear(option)}
+                    />
+                  ))}
+                </div>
+              </div>
+            ) : null}
+            <div className="moviehub-filter-row">
+              <span className="moviehub-filter-label">排序</span>
+              <div className="moviehub-filter-options">
+                <FilterButton
+                  active={sort === "updated_desc"}
+                  label="最近更新"
+                  onClick={() => setSort("updated_desc")}
+                />
+                {hotAvailable ? (
+                  <FilterButton
+                    active={sort === "hot"}
+                    label="源站热度"
+                    onClick={() => setSort("hot")}
+                  />
+                ) : null}
+              </div>
+              <button className="moviehub-reset" type="submit">
+                重置筛选
+              </button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <main className="moviehub-content">
+        <header className="moviehub-content-head">
+          <div>
+            <p className="moviehub-content-kicker">{sourceSite === "all" ? "多源同步目录" : "单源目录"}</p>
+            <h2>{isLoading ? "正在同步片源" : `本页显示 ${displayedItems.length} 部`}</h2>
+          </div>
+          {hotStatus === "fallback" ? (
+            <p className="moviehub-status-note" role="status">
+              热度数据不完整，已按更新时间排序
+            </p>
+          ) : null}
+        </header>
+
+        {partial ? (
+          <section className="moviehub-partial" role="status" aria-live="polite">
+            <p>
+              本页片源不完整：{failedSources.map((source) => source.source_name).join("、") || "部分来源"}
+              暂时不可用。
+            </p>
+            {retryPage !== null ? (
+              <button type="button" onClick={() => void requestPage(retryPage, true)}>
+                重试本页
+              </button>
+            ) : null}
           </section>
         ) : null}
 
-        <section className="moviehub-grid" aria-label="影视卡片列表">
-          {filteredMovies.map((movie) => (
-            <article
-              key={movie.id}
-              className={
-                movie.id === activeMovieId
-                  ? "moviehub-card is-active"
-                  : "moviehub-card"
-              }
-              tabIndex={0}
-              role="button"
-              onClick={() => setActiveMovieId(movie.id)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" || event.key === " ") {
-                  event.preventDefault();
-                  setActiveMovieId(movie.id);
-                }
-              }}
+        {isLoading ? (
+          <section className="moviehub-grid moviehub-skeleton-grid" aria-label="正在加载片库">
+            {Array.from({ length: 12 }, (_, index) => (
+              <span key={index} className="moviehub-skeleton" />
+            ))}
+          </section>
+        ) : null}
+
+        {error ? (
+          <section className="moviehub-feedback is-error" role="alert">
+            <p>{error}</p>
+            <button type="button" onClick={() => setReloadToken((value) => value + 1)}>
+              重新加载
+            </button>
+          </section>
+        ) : null}
+
+        {!isLoading && !error && displayedItems.length > 0 ? (
+          <section className="moviehub-grid" aria-label="影视目录">
+            {displayedItems.map((movie) => (
+              <article key={`${movie.source_site}:${movie.movie_id}`} className="moviehub-card">
+                {movie.detail_available ? (
+                  <Link
+                    className="moviehub-card-link"
+                    to={movieHref(movie)}
+                    aria-label={`打开 ${movie.name} 的选集播放`}
+                  >
+                    <MovieCardBody item={movie} />
+                  </Link>
+                ) : (
+                  <div className="moviehub-card-static">
+                    <MovieCardBody item={movie} />
+                  </div>
+                )}
+              </article>
+            ))}
+          </section>
+        ) : null}
+
+        {!isLoading && !error && displayedItems.length === 0 ? (
+          <section className="moviehub-feedback">
+            <p>当前筛选没有匹配内容，调整来源或筛选条件后重试。</p>
+          </section>
+        ) : null}
+
+        {!isLoading && !error && !partial && hasMore ? (
+          <div className="moviehub-load-more">
+            <button
+              type="button"
+              disabled={isLoadingMore}
+              onClick={() => void requestPage(page + 1, false)}
             >
-              <span className="moviehub-card-cover-wrap">
-                <img src={movie.cover} alt={movie.title} loading="lazy" />
-                <span className="moviehub-badge">{movie.badge}</span>
-                <span className="moviehub-update">{movie.updateText}</span>
-                <span className="moviehub-score">
-                  {movie.rating.toFixed(1)}
-                </span>
-              </span>
-              <span className="moviehub-card-title">{movie.title}</span>
-              <span className="moviehub-card-subtitle">
-                {movie.description}
-              </span>
-              <span className="moviehub-card-heat">{movie.heatText}</span>
-              <div className="moviehub-card-actions">
-                <button
-                  type="button"
-                  className="moviehub-action-btn moviehub-action-btn-secondary"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    setActiveMovieId(movie.id);
-                  }}
-                >
-                  查看详情
-                </button>
-                <button
-                  type="button"
-                  className="moviehub-action-btn moviehub-action-btn-primary"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    handleMovieActivate(movie.id);
-                  }}
-                >
-                  立即播放
-                </button>
-              </div>
-            </article>
-          ))}
-        </section>
+              {isLoadingMore ? "正在同步下一页…" : "加载更多"}
+            </button>
+          </div>
+        ) : null}
       </main>
     </section>
   );

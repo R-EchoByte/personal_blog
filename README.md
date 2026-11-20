@@ -65,7 +65,18 @@ make smoke
 backend/dist/personal_blog
 ```
 
-详细部署步骤见：
+### 一键部署（推荐）
+
+本地执行，自动完成：源码同步 -> 服务器构建/冒烟 -> systemd 服务重启 -> 健康检查：
+
+```bash
+SSHPASS=<服务器密码> ./scripts/deploy.sh   # 密码认证（需 sshpass）
+./scripts/deploy.sh                        # 已配置 SSH 密钥
+```
+
+服务器 `.env` 仅在首次部署时自动生成（`APP_ENV=prod`、随机 `ADMIN_TOKEN_SECRET`），后续部署不会覆盖；每次部署会在服务器写入 `.deploy-commit` 记录版本基线。
+
+手动分步部署见：
 
 - `docs/一键部署平台文档.md`
 

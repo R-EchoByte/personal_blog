@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+from PyInstaller.utils.hooks import collect_data_files
+
 
 backend_root = Path(SPECPATH).resolve()
 project_root = backend_root.parent
@@ -10,6 +12,9 @@ datas = []
 
 if frontend_dist.is_dir():
     datas.append((str(frontend_dist), "frontend_dist"))
+
+# httpx/ssl 在 frozen 环境下需要 certifi 的 CA 证书包
+datas += collect_data_files("certifi")
 
 
 a = Analysis(

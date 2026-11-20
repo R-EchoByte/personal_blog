@@ -10,24 +10,24 @@
   "entries": [
     {
       "src": "/bj3.webp",
-      "bytes": 76862
+      "bytes": 71662
     },
     {
       "src": "/bj5.webp",
-      "bytes": 147120
+      "bytes": 131598
     },
     {
       "src": "/bj1.webp",
-      "bytes": 162344
+      "bytes": 141862
     },
     {
       "src": "/bj4.webp",
-      "bytes": 170350
+      "bytes": 167934
     },
     {
       "src": "/bj2.webp",
-      "bytes": 179068
+      "bytes": 168914
     }
   ],
-  "generatedAt": "2026-05-07T08:05:03.206Z"
+  "generatedAt": "2026-11-20T11:01:34.195Z"
 }

@@ -11,7 +11,7 @@ type Props = {
   onClose: () => void;
   onUsernameChange: (value: string) => void;
   onPasswordChange: (value: string) => void;
-  onSubmit: () => Promise<void>;
+  onSubmit: (username: string, password: string) => Promise<void>;
   footer?: ReactNode;
 };
 
@@ -30,6 +30,7 @@ export function SoftwareAdminLoginModal({
   footer,
 }: Props) {
   const loginUsernameRef = useRef<HTMLInputElement | null>(null);
+  const loginPasswordRef = useRef<HTMLInputElement | null>(null);
   const [validationMessage, setValidationMessage] = useState("");
 
   useEffect(() => {
@@ -43,6 +44,18 @@ export function SoftwareAdminLoginModal({
       document.body.style.overflow = previousOverflow;
     };
   }, []);
+
+  useEffect(() => {
+    if (loginUsernameRef.current && loginUsernameRef.current.value !== username) {
+      loginUsernameRef.current.value = username;
+    }
+  }, [username]);
+
+  useEffect(() => {
+    if (loginPasswordRef.current && loginPasswordRef.current.value !== password) {
+      loginPasswordRef.current.value = password;
+    }
+  }, [password]);
 
   useEffect(() => {
     if (validationMessage) {
@@ -75,29 +88,40 @@ export function SoftwareAdminLoginModal({
         ) : null}
         <form
           className="software-admin-login-form"
+          name="admin-login"
+          method="post"
+          action="/api/v1/admin/login"
           autoComplete="on"
           onSubmit={async (event) => {
             event.preventDefault();
-            if (!username.trim()) {
+            const nextUsername = loginUsernameRef.current?.value.trim() ?? "";
+            const nextPassword = loginPasswordRef.current?.value ?? "";
+            onUsernameChange(nextUsername);
+            onPasswordChange(nextPassword);
+            if (!nextUsername) {
               setValidationMessage("请输入账号");
               loginUsernameRef.current?.focus();
               return;
             }
-            if (!password) {
+            if (!nextPassword) {
               setValidationMessage("请输入密码");
+              loginPasswordRef.current?.focus();
               return;
             }
-            await onSubmit();
+            await onSubmit(nextUsername, nextPassword);
           }}
         >
           <label className="software-admin-login-field">
             <span>账号</span>
             <input
+              id="username"
               ref={loginUsernameRef}
               type="text"
               name="username"
-              value={username}
-              onChange={(event) => onUsernameChange(event.target.value)}
+              defaultValue={username}
+              onInput={(event) =>
+                onUsernameChange((event.target as HTMLInputElement).value)
+              }
               autoComplete="username"
               autoCapitalize="none"
               autoCorrect="off"
@@ -109,10 +133,14 @@ export function SoftwareAdminLoginModal({
           <label className="software-admin-login-field">
             <span>密码</span>
             <input
+              id="password"
+              ref={loginPasswordRef}
               type="password"
-              name="current-password"
-              value={password}
-              onChange={(event) => onPasswordChange(event.target.value)}
+              name="password"
+              defaultValue={password}
+              onInput={(event) =>
+                onPasswordChange((event.target as HTMLInputElement).value)
+              }
               autoComplete="current-password"
               placeholder="请输入密码"
               aria-invalid={Boolean(formMessage)}

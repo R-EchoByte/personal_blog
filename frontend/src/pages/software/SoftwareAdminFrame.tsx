@@ -14,7 +14,7 @@ type LoginModalConfig = {
   authBusy: boolean;
   onUsernameChange: (value: string) => void;
   onPasswordChange: (value: string) => void;
-  onSubmit: () => Promise<void>;
+  onSubmit: (username: string, password: string) => Promise<void>;
 };
 
 type Props = {

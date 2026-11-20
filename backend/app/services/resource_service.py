@@ -145,6 +145,27 @@ def count_resources_by_owner() -> dict[str, int]:
     return counts
 
 
+def count_resources_owned_by(username: str) -> int:
+    return count_resources_by_owner().get(username, 0)
+
+
+def reassign_resource_owner(*, old_username: str, new_username: str) -> int:
+    if old_username == new_username:
+        return 0
+
+    items = _read_metadata()
+    updated_count = 0
+    for item in items:
+        if item.get("owner_username", "admin") != old_username:
+            continue
+        item["owner_username"] = new_username
+        updated_count += 1
+
+    if updated_count:
+        _write_metadata(items)
+    return updated_count
+
+
 def _clean_text(value: str, field_name: str) -> str:
     cleaned = " ".join(value.strip().split())
     if not cleaned:

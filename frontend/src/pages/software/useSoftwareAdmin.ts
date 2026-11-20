@@ -13,9 +13,17 @@ import {
   updateAdminAccount,
   uploadPublishedResource,
 } from "./softwareAdminApi";
-import { ADMIN_TOKEN_KEY } from "./adminSession";
+import {
+  buildAdminProfile,
+  clearStoredAdminToken,
+  DEFAULT_ADMIN_STATUS_MESSAGE,
+  getStoredAdminToken,
+  resolveActionError,
+  setStoredAdminToken,
+} from "./softwareAdminSupport";
 import type {
   AdminAccount,
+  AdminAccountUpdatePayload,
   AdminProfile,
   PublishedResource,
   ToolCategory,
@@ -37,9 +45,7 @@ export function useSoftwareAdmin() {
   const [adminAccounts, setAdminAccounts] = useState<AdminAccount[]>([]);
   const [adminProfile, setAdminProfile] = useState<AdminProfile | null>(null);
   const [authReady, setAuthReady] = useState(false);
-  const [statusMessage, setStatusMessage] = useState(
-    "管理台支持登录、改密、上传脚本与工具包。",
-  );
+  const [statusMessage, setStatusMessage] = useState(DEFAULT_ADMIN_STATUS_MESSAGE);
   const [errorMessage, setErrorMessage] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
@@ -50,7 +56,7 @@ export function useSoftwareAdmin() {
   }, []);
 
   useEffect(() => {
-    const token = window.localStorage.getItem(ADMIN_TOKEN_KEY);
+    const token = getStoredAdminToken();
     if (!token) {
       setAuthReady(true);
       return;
@@ -89,7 +95,7 @@ export function useSoftwareAdmin() {
   }, [publishedResources]);
 
   function clearSession(status = "当前未登录管理员账号。", error = "") {
-    window.localStorage.removeItem(ADMIN_TOKEN_KEY);
+    clearStoredAdminToken();
     setAdminProfile(null);
     setAdminAccounts([]);
     setPublishedResources([]);
@@ -102,7 +108,7 @@ export function useSoftwareAdmin() {
   }
 
   async function refreshResources(tokenArg?: string) {
-    const token = tokenArg ?? window.localStorage.getItem(ADMIN_TOKEN_KEY);
+    const token = tokenArg ?? getStoredAdminToken();
     if (!token) {
       setPublishedResources([]);
       return false;
@@ -118,14 +124,14 @@ export function useSoftwareAdmin() {
         return false;
       }
       setErrorMessage(
-        error instanceof Error ? error.message : "资源列表加载失败，请稍后刷新重试。",
+        resolveActionError(error, "资源列表加载失败，请稍后刷新重试。"),
       );
       return false;
     }
   }
 
   async function refreshAdminAccounts(tokenArg?: string, profileArg?: AdminProfile | null) {
-    const token = tokenArg ?? window.localStorage.getItem(ADMIN_TOKEN_KEY);
+    const token = tokenArg ?? getStoredAdminToken();
     const profile = profileArg ?? adminProfile;
     if (!token) {
       setAdminAccounts([]);
@@ -151,11 +157,30 @@ export function useSoftwareAdmin() {
         return false;
       }
       setErrorMessage(
-        error instanceof Error
-          ? error.message
-          : "管理员账号列表加载失败，请稍后刷新重试。",
+        resolveActionError(error, "管理员账号列表加载失败，请稍后刷新重试。"),
       );
       return false;
+    }
+  }
+
+  async function applyAuthenticatedProfile(
+    token: string,
+    profile: AdminProfile,
+    options?: {
+      statusMessage?: string;
+      alwaysRefreshAccounts?: boolean;
+    },
+  ) {
+    setStoredAdminToken(token);
+    setAdminProfile(profile);
+    await refreshResources(token);
+    if (options?.alwaysRefreshAccounts || profile.can_manage_accounts) {
+      await refreshAdminAccounts(token, profile);
+    } else {
+      setAdminAccounts([]);
+    }
+    if (options?.statusMessage) {
+      setStatusMessage(options.statusMessage);
     }
   }
 
@@ -164,28 +189,16 @@ export function useSoftwareAdmin() {
     clearFeedback();
     try {
       const response = await adminLogin(username, password);
-      window.localStorage.setItem(ADMIN_TOKEN_KEY, response.access_token);
-      setAdminProfile({
-        username: response.username,
-        role: response.role,
-        authenticated: true,
-        can_manage_accounts: response.role !== "user",
-        can_view_all_resources: response.role !== "user",
-      } satisfies AdminProfile);
-      await refreshResources(response.access_token);
-      if (response.role !== "user") {
-        await refreshAdminAccounts(response.access_token);
-      } else {
-        setAdminAccounts([]);
-      }
-      setStatusMessage(
+      const profile = buildAdminProfile(response);
+      await applyAuthenticatedProfile(response.access_token, profile, {
+        statusMessage:
         response.role === "user"
           ? "普通用户已登录，现在只能管理自己上传的资源。"
           : "管理员已登录，可以开始管理账号与全部资源。",
-      );
+      });
       return true;
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "登录失败");
+      setErrorMessage(resolveActionError(error, "登录失败"));
       return false;
     } finally {
       setAuthBusy(false);
@@ -202,20 +215,14 @@ export function useSoftwareAdmin() {
         return false;
       }
 
-      window.localStorage.setItem(ADMIN_TOKEN_KEY, response.access_token);
-      setAdminProfile({
-        username: response.username,
-        role: response.role,
-        authenticated: true,
-        can_manage_accounts: true,
-        can_view_all_resources: true,
-      } satisfies AdminProfile);
-      await refreshResources(response.access_token);
-      await refreshAdminAccounts(response.access_token);
-      setStatusMessage("管理员已登录，可以开始创建和管理账号。");
+      const profile = buildAdminProfile(response, { forceManagerAccess: true });
+      await applyAuthenticatedProfile(response.access_token, profile, {
+        statusMessage: "管理员已登录，可以开始创建和管理账号。",
+        alwaysRefreshAccounts: true,
+      });
       return true;
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "登录失败");
+      setErrorMessage(resolveActionError(error, "登录失败"));
       return false;
     } finally {
       setAuthBusy(false);
@@ -223,7 +230,7 @@ export function useSoftwareAdmin() {
   }
 
   function handleLogout() {
-    window.localStorage.removeItem(ADMIN_TOKEN_KEY);
+    clearStoredAdminToken();
     setAdminProfile(null);
     setAdminAccounts([]);
     setPublishedResources([]);
@@ -232,7 +239,7 @@ export function useSoftwareAdmin() {
   }
 
   function rejectAccountCenterAccess() {
-    window.localStorage.removeItem(ADMIN_TOKEN_KEY);
+    clearStoredAdminToken();
     setAdminProfile(null);
     setAdminAccounts([]);
     setPublishedResources([]);
@@ -245,7 +252,7 @@ export function useSoftwareAdmin() {
     newUsername: string,
     newPassword: string,
   ) {
-    const token = window.localStorage.getItem(ADMIN_TOKEN_KEY);
+    const token = getStoredAdminToken();
     if (!token) return false;
     setActionBusy(true);
     clearFeedback();
@@ -256,18 +263,12 @@ export function useSoftwareAdmin() {
         new_password: newPassword,
       });
       const loginResponse = await adminLogin(newUsername, newPassword);
-      window.localStorage.setItem(ADMIN_TOKEN_KEY, loginResponse.access_token);
-      setAdminProfile(profile);
-      await refreshResources(loginResponse.access_token);
-      if (profile.can_manage_accounts) {
-        await refreshAdminAccounts(loginResponse.access_token, profile);
-      } else {
-        setAdminAccounts([]);
-      }
-      setStatusMessage("管理员账号与密码已更新。");
+      await applyAuthenticatedProfile(loginResponse.access_token, profile, {
+        statusMessage: "管理员账号与密码已更新。",
+      });
       return true;
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "更新失败");
+      setErrorMessage(resolveActionError(error, "更新失败"));
       return false;
     } finally {
       setActionBusy(false);
@@ -275,7 +276,7 @@ export function useSoftwareAdmin() {
   }
 
   async function handleUpload(payload: UploadPayload) {
-    const token = window.localStorage.getItem(ADMIN_TOKEN_KEY);
+    const token = getStoredAdminToken();
     if (!token || !payload.file) return false;
     setUploadBusy(true);
     clearFeedback();
@@ -298,7 +299,7 @@ export function useSoftwareAdmin() {
       );
       return true;
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "上传失败");
+      setErrorMessage(resolveActionError(error, "上传失败"));
       return false;
     } finally {
       setUploadBusy(false);
@@ -306,7 +307,7 @@ export function useSoftwareAdmin() {
   }
 
   async function handleDelete(resourceId: string) {
-    const token = window.localStorage.getItem(ADMIN_TOKEN_KEY);
+    const token = getStoredAdminToken();
     if (!token) return false;
     setActionBusy(true);
     clearFeedback();
@@ -316,7 +317,7 @@ export function useSoftwareAdmin() {
       setStatusMessage("资源已删除。");
       return true;
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "删除失败");
+      setErrorMessage(resolveActionError(error, "删除失败"));
       return false;
     } finally {
       setActionBusy(false);
@@ -328,7 +329,7 @@ export function useSoftwareAdmin() {
     password: string,
     role: "admin" | "user",
   ) {
-    const token = window.localStorage.getItem(ADMIN_TOKEN_KEY);
+    const token = getStoredAdminToken();
     if (!token) return false;
     setActionBusy(true);
     clearFeedback();
@@ -338,7 +339,7 @@ export function useSoftwareAdmin() {
       setStatusMessage(role === "admin" ? "管理员账号已添加。" : "普通用户账号已添加。");
       return true;
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "新增账号失败");
+      setErrorMessage(resolveActionError(error, "新增账号失败"));
       return false;
     } finally {
       setActionBusy(false);
@@ -347,25 +348,23 @@ export function useSoftwareAdmin() {
 
   async function handleUpdateAccount(
     username: string,
-    payload: {
-      newPassword?: string;
-      newRole?: "admin" | "user";
-    },
+    payload: AdminAccountUpdatePayload,
   ) {
-    const token = window.localStorage.getItem(ADMIN_TOKEN_KEY);
+    const token = getStoredAdminToken();
     if (!token) return false;
     setActionBusy(true);
     clearFeedback();
     try {
       await updateAdminAccount(token, username, {
-        new_password: payload.newPassword,
-        new_role: payload.newRole,
+        newUsername: payload.newUsername,
+        newPassword: payload.newPassword,
+        newRole: payload.newRole,
       });
       await refreshAdminAccounts(token);
       setStatusMessage("账号权限或密码已更新。");
       return true;
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "账号更新失败");
+      setErrorMessage(resolveActionError(error, "账号更新失败"));
       return false;
     } finally {
       setActionBusy(false);
@@ -373,7 +372,7 @@ export function useSoftwareAdmin() {
   }
 
   async function handleDeleteAdminAccount(username: string) {
-    const token = window.localStorage.getItem(ADMIN_TOKEN_KEY);
+    const token = getStoredAdminToken();
     if (!token) return false;
     setActionBusy(true);
     setErrorMessage("");
@@ -383,7 +382,7 @@ export function useSoftwareAdmin() {
       setStatusMessage("管理员账号已删除。");
       return true;
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "删除账号失败");
+      setErrorMessage(resolveActionError(error, "删除账号失败"));
       return false;
     } finally {
       setActionBusy(false);

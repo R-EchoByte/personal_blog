@@ -43,6 +43,10 @@
   margin: 0;
 }
 
+.software-admin-login-card h2 {
+  color: #111827;
+}
+
 .software-admin-header h1 {
   font-size: 24px;
 }

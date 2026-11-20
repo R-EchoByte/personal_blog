@@ -2,6 +2,7 @@ import { apiGet, apiRequest } from "../../services/api";
 
 import type {
   AdminAccount,
+  AdminAccountUpdatePayload,
   AdminLoginResponse,
   AdminProfile,
   PublishedResource,
@@ -82,10 +83,7 @@ export function deleteAdminAccount(token: string, username: string) {
 export function updateAdminAccount(
   token: string,
   username: string,
-  payload: {
-    new_password?: string;
-    new_role?: "admin" | "user";
-  },
+  payload: AdminAccountUpdatePayload,
 ) {
   return apiRequest<{ item: AdminAccount }>(
     `/api/v1/admin/accounts/${encodeURIComponent(username)}`,
@@ -95,7 +93,11 @@ export function updateAdminAccount(
         Authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify(payload),
+      body: JSON.stringify({
+        new_username: payload.newUsername,
+        new_password: payload.newPassword,
+        new_role: payload.newRole,
+      }),
     },
   );
 }

@@ -121,6 +121,7 @@ def patch_admin_account(
     account = update_managed_account(
         actor=current_admin,
         username=username,
+        new_username=payload.new_username,
         new_password=payload.new_password,
         new_role=payload.new_role,
     )

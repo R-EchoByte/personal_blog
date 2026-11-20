@@ -32,3 +32,8 @@ backend/*.log
 .env.local
 backend/.env
 frontend/.env
+
+# PyInstaller build artifacts
+backend/build/
+backend/dist/
+build/

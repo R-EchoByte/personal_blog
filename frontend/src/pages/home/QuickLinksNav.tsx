@@ -23,8 +23,6 @@ export function QuickLinksNav({ quickLinks }: QuickLinksNavProps) {
             href={item.href}
             target="_blank"
             rel="noreferrer"
-            onMouseEnter={bindPrefetch(item.href, item.external)}
-            onFocus={bindPrefetch(item.href, item.external)}
           >
             <span className="quick-link-key">{item.shortcut}</span>
             <span className="quick-link-title">{item.label}</span>

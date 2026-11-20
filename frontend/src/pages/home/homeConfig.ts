@@ -8,7 +8,7 @@ export type QuickLink = {
 
 export const QUICK_LINKS: QuickLink[] = [
   { label: "Blog", href: "/blog", hint: "文章与笔记", shortcut: "1" },
-  { label: "AI 工具", href: "/ai", hint: "效率助手", shortcut: "2" },
+  { label: "AI 工具", href: "/ai", hint: "AI 中转站", shortcut: "2" },
   { label: "软件资源", href: "/software", hint: "工具合集", shortcut: "3" },
   { label: "影视网", href: "/movies", hint: "片库聚合", shortcut: "4" },
 ];

@@ -162,16 +162,25 @@ export function useRandomBackground() {
         setImages(normalized);
         setCurrentIndex(initialIndex);
         setShuffleQueue(nextQueue);
-        void Promise.all(
-          normalized
-            .filter((path) => path !== initialImage)
-            .map(async (path) => {
-              const loaded = await preloadImage(path);
-              if (!loaded) {
-                failedImagesRef.current.add(path);
-              }
-            }),
-        );
+        // Defer prefetching remaining backgrounds until the page settles,
+        // so the LCP image and critical chunks are not bandwidth-starved.
+        const preloadRest = () => {
+          void Promise.all(
+            normalized
+              .filter((path) => path !== initialImage)
+              .map(async (path) => {
+                const loaded = await preloadImage(path);
+                if (!loaded) {
+                  failedImagesRef.current.add(path);
+                }
+              }),
+          );
+        };
+        if ("requestIdleCallback" in window) {
+          window.requestIdleCallback(preloadRest, { timeout: 4000 });
+        } else {
+          window.setTimeout(preloadRest, 1500);
+        }
       } catch {
         // Keep fallback background when manifest is missing or invalid.
         await preloadImage(withAssetVersion(FALLBACK_BG, FALLBACK_VERSION));

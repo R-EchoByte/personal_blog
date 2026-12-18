@@ -1,0 +1,20 @@
+[Unit]
+Description=Smart-home simulated relay (ThingsBoard MQTT RPC)
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/resohub-thingsboard
+ExecStart=/opt/resohub-thingsboard/relay-venv/bin/python /opt/resohub-thingsboard/home_relay_simulator.py
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/opt/resohub-thingsboard
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

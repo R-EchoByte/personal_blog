@@ -1,13 +1,19 @@
 import type { BlogNote } from "./blogData";
-import { FILE_TYPE_LABEL, type TreeNode } from "./blogUi";
+import { formatSyncTime } from "./blogData";
+import type { TreeNode } from "./blogUi";
+import { NoteIcon } from "./NoteIcon";
 
 type BlogTreeProps = {
   notesCount: number;
   tree: TreeNode;
   expandedPaths: Set<string>;
   activeNoteId: string;
+  syncedAt: string | null;
+  syncBusy: boolean;
+  syncError: string;
   onToggleFolder: (path: string) => void;
   onSelectNote: (noteId: string) => void;
+  onSync: () => void;
 };
 
 type TreeBranchProps = {
@@ -38,8 +44,11 @@ function TreeBranch({
               className="blog-tree-folder"
               style={{ paddingLeft: `${14 + depth * 16}px` }}
               onClick={() => onToggleFolder(folder.path)}
+              aria-expanded={isExpanded}
+              title={folder.path}
             >
-              <span className={`blog-tree-caret${isExpanded ? " is-open" : ""}`}>⌄</span>
+              <span className={`blog-tree-caret${isExpanded ? " is-open" : ""}`}><NoteIcon name="chevron" /></span>
+              <NoteIcon name="folder" />
               <span className="blog-tree-folder-name">{folder.name}</span>
             </button>
             {isExpanded ? (
@@ -86,11 +95,12 @@ function TreeNote({
       className={`blog-tree-note${isActive ? " is-active" : ""}`}
       style={{ paddingLeft: `${38 + depth * 16}px` }}
       onClick={() => onSelectNote(note.id)}
+      aria-current={isActive ? "page" : undefined}
+      title={note.id}
     >
-      <span className="blog-tree-note-type">{FILE_TYPE_LABEL[note.fileType]}</span>
+      <span className="blog-tree-note-type"><NoteIcon name="file" /></span>
       <span className="blog-tree-note-text">
-        <strong>{note.fileName}</strong>
-        <span>{note.title}</span>
+        <strong>{note.fileName.replace(/\.(md|markdown)$/i, "")}</strong>
       </span>
     </button>
   );
@@ -100,11 +110,31 @@ export function BlogTree(props: BlogTreeProps) {
   return (
     <aside className="blog-sidebar">
       <div className="blog-sidebar-head">
-        <p>文章与笔记</p>
-        <span>{props.notesCount} 个文件</span>
+        <div className="blog-vault-mark"><NoteIcon name="vault" /></div>
+        <div className="blog-sidebar-head-text">
+          <p>Resohub 笔记库</p>
+          <span>{props.notesCount} 篇笔记 · 私人知识空间</span>
+        </div>
+        <a className="blog-home-link" href="/" aria-label="返回首页" title="返回首页"><NoteIcon name="home" /></a>
+      </div>
+      <div className="blog-explorer-toolbar">
+        <span className="blog-explorer-label">文件列表</span>
+        <button
+          type="button"
+          className="blog-sync-btn"
+          onClick={props.onSync}
+          disabled={props.syncBusy}
+        >
+          <NoteIcon name="sync" />
+          {props.syncBusy ? "同步中…" : "同步文档"}
+        </button>
       </div>
       <div className="blog-sidebar-scroll">
+        {props.syncError ? <div className="blog-sync-error" role="alert">{props.syncError}</div> : null}
         <TreeBranch {...props} node={props.tree} />
+      </div>
+      <div className="blog-sidebar-foot" title={props.syncedAt ?? "尚未同步"}>
+        <span />{props.syncedAt ? `上次同步 ${formatSyncTime(props.syncedAt)}` : "尚未同步"}
       </div>
     </aside>
   );

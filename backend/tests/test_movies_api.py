@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, patch
 from fastapi.testclient import TestClient
 
 from app.main import create_app
-from app.schemas.movie import MovieCatalogItem, MovieCatalogPage, MovieDetail
+from app.schemas.movie import MovieCatalogItem, MovieCatalogPage, MovieDetail, MoviePlaybackSample
 from tests.support import BackendTestCase
 
 
@@ -64,23 +64,14 @@ class MoviesApiTestCase(BackendTestCase):
         fetch_catalog.assert_awaited_once()
 
     def test_detail_forwards_exact_source_and_movie_id(self) -> None:
-        detail = MovieDetail(
-            source_site="bfzy",
-            source_name="暴风",
-            movie_id="99",
-            name="精确影片",
-        )
-        with patch(
-            "app.api.endpoints.movies.fetch_movie_detail",
-            new=AsyncMock(return_value=detail),
-        ) as fetch_detail:
-            response = self.client.get(
-                "/api/v1/movies/detail?source_site=bfzy&movie_id=99"
-            )
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["movie_id"], "99")
-        fetch_detail.assert_awaited_once_with("bfzy", "99")
+        for source in ("bfzy", "360", "hongniu", "haohua", "iqiyi", "qilin"):
+            with self.subTest(source=source):
+                detail = MovieDetail(source_site=source, source_name=source, movie_id="99", name="精确影片")
+                with patch("app.api.endpoints.movies.fetch_movie_detail", new=AsyncMock(return_value=detail)) as fetch_detail:
+                    response = self.client.get(f"/api/v1/movies/detail?source_site={source}&movie_id=99")
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json()["movie_id"], "99")
+                fetch_detail.assert_awaited_once_with(source, "99")
 
     def test_lzi_detail_is_clear_and_does_not_call_service(self) -> None:
         with patch(
@@ -101,3 +92,29 @@ class MoviesApiTestCase(BackendTestCase):
         )
 
         self.assertEqual(response.status_code, 422)
+
+    def test_proxy_rewrites_encrypted_key_and_serves_key_bytes(self) -> None:
+        playlist = '#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI="key.key"\n#EXTINF:6,\nsegment.ts\n'
+        with patch(
+            "app.api.endpoints.movies.fetch_m3u8",
+            new=AsyncMock(return_value=(playlist, "https://cdn.example.com/video/index.m3u8")),
+        ):
+            response = self.client.get("/api/v1/movies/proxy", params={"u": "https://cdn.example.com/video/index.m3u8", "via": "1"})
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('key.key&via=1', response.text)
+        key = b"0123456789abcdef"
+        with patch(
+            "app.api.endpoints.movies.fetch_remote_bytes",
+            new=AsyncMock(return_value=(key, "application/octet-stream")),
+        ):
+            response = self.client.get("/api/v1/movies/proxy", params={"u": "https://cdn.example.com/video/key.key", "via": "1"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.content, key)
+
+    def test_playback_sample_returns_metadata_without_downloading_media(self) -> None:
+        sample = MoviePlaybackSample(duration=120, segment_duration=6, segment_url="https://cdn.example.com/segment.ts")
+        with patch("app.api.endpoints.movies.fetch_playback_sample", new=AsyncMock(return_value=sample)) as fetch:
+            response = self.client.get("/api/v1/movies/sample", params={"u": "https://cdn.example.com/a.m3u8", "position": 42})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), sample.model_dump())
+        fetch.assert_awaited_once_with("https://cdn.example.com/a.m3u8", 42)

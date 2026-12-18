@@ -12,6 +12,7 @@ from fastapi import (
     UploadFile,
     status,
 )
+from pydantic import ValidationError
 
 from app.schemas.admin import (
     AdminAccountCreateRequest,
@@ -28,6 +29,7 @@ from app.schemas.admin import (
     ResourceListResponse,
     UploadResponse,
 )
+from app.schemas.software import ResourceUpdateRequest, SoftwareMetadata
 from app.services.admin_auth_service import (
     CurrentAccount,
     authenticate_admin,
@@ -42,6 +44,7 @@ from app.services.resource_service import (
     delete_resource,
     list_resources,
     save_uploaded_resource,
+    update_resource,
 )
 
 router = APIRouter(tags=["admin"])
@@ -163,7 +166,28 @@ def upload_resource(
     platforms: str = Form(""),
     tags: str = Form(""),
     note: str = Form(""),
+    software_id: str = Form(""),
+    version: str = Form(""),
+    architecture: str = Form(""),
+    developer: str = Form(""),
+    homepage_url: str = Form(""),
+    license: str = Form(""),
+    description: str = Form(""),
+    icon_url: str = Form(""),
+    screenshots: str = Form(""),
+    changelog: str = Form(""),
+    featured: bool = Form(False),
 ) -> UploadResponse:
+    try:
+        metadata = SoftwareMetadata(
+            software_id=software_id, version=version, architecture=architecture,
+            developer=developer, homepage_url=homepage_url, license=license,
+            description=description, icon_url=icon_url,
+            screenshots=_split_csv(screenshots), changelog=changelog,
+            featured=featured,
+        )
+    except ValidationError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
     if kind not in {"script", "tool"}:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -179,6 +203,7 @@ def upload_resource(
         platforms=_split_csv(platforms),
         tags=_split_csv(tags),
         note=note,
+        metadata=metadata,
     )
     return UploadResponse(item=resource)
 
@@ -193,6 +218,15 @@ def remove_resource(
 ) -> DeleteResourceResponse:
     delete_resource(resource_id, current_admin)
     return DeleteResourceResponse(deleted_id=resource_id)
+
+
+@router.patch("/admin/resources/{resource_id}", response_model=UploadResponse)
+def patch_resource(
+    resource_id: str,
+    payload: ResourceUpdateRequest,
+    current_admin=Depends(get_current_admin),
+) -> UploadResponse:
+    return UploadResponse(item=update_resource(resource_id, current_admin, payload))
 
 
 def _split_csv(value: str) -> list[str]:

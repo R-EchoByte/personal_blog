@@ -1,17 +1,24 @@
 import type {
-  PlatformOverview,
   ToolCategory,
   ToolItem,
   ToolPlatform,
 } from "./types";
+import { AGENT_TOOLS } from "./agentCatalog";
 
 export const CATEGORY_TABS: ToolCategory[] = [
   "全部",
+  "智能编程",
+  "通用智能体",
+  "智能工作流",
+  "本地智能体",
+  "智能体框架",
   "系统",
   "开发",
   "运维",
   "网络",
+  "物联网",
   "效率",
+  "影音",
 ];
 
 export const PLATFORM_TABS: Array<"全部" | ToolPlatform> = [
@@ -22,28 +29,6 @@ export const PLATFORM_TABS: Array<"全部" | ToolPlatform> = [
   "Web",
 ];
 
-export const PLATFORM_OVERVIEWS: PlatformOverview[] = [
-  {
-    platform: "Windows",
-    title: "Windows 工具",
-    description: "本地检索、远程管理、开发环境与终端整合为主。",
-  },
-  {
-    platform: "Linux",
-    title: "Linux 工具",
-    description: "偏向服务器维护、终端会话、代理与部署相关能力。",
-  },
-  {
-    platform: "macOS",
-    title: "macOS 工具",
-    description: "兼顾开发终端、效率工具与跨平台工作流。",
-  },
-  {
-    platform: "Web",
-    title: "Web 工具",
-    description: "以在线图表、配置面板、轻量管理工具为主。",
-  },
-];
 
 export const CURATED_TOOLS: ToolItem[] = [
   {
@@ -178,4 +163,20 @@ export const CURATED_TOOLS: ToolItem[] = [
     detailUrl: "https://github.com/0xJacky/nginx-ui",
     downloadUrl: "https://github.com/0xJacky/nginx-ui/releases/latest",
   },
+  {
+    id: "vlc", name: "VLC media player", category: "影音",
+    summary: "开源跨平台播放器，支持多种视频、音频格式与网络串流。",
+    platforms: ["Windows", "Linux", "macOS"], tags: ["播放器", "开源", "影音"],
+    note: "请从 VideoLAN 官方页面选择适合自己系统的版本。",
+    detailUrl: "https://www.videolan.org/vlc/", downloadUrl: "https://www.videolan.org/vlc/",
+  },
+  {
+    id: "thingsboard", name: "ThingsBoard · 本站物联网平台", category: "物联网",
+    summary: "创建项目仪表板、接入传感器与执行器、查看实时数据并控制设备。",
+    platforms: ["Linux", "Web"], tags: ["MQTT", "IoT", "物联网", "设备接入", "本站服务"],
+    note: "使用独立的 ThingsBoard 账号登录，管理自己的设备和仪表板。控制设备需要登录有权限的账号；公开分享链接只允许查看。EMQX 运维后台仍位于 /emqx/。",
+    detailUrl: "https://thingsboard.io/", downloadUrl: "https://thingsboard.io/docs/",
+    serviceUrl: "https://iot.resohub.top/login",
+  },
+  ...AGENT_TOOLS,
 ];

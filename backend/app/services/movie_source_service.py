@@ -1,9 +1,13 @@
 from __future__ import annotations
 
 import asyncio
+import re
+import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from math import isfinite
 from urllib.parse import quote, urljoin, urlparse
+from weakref import WeakKeyDictionary
 
 import httpx
 
@@ -14,6 +18,7 @@ from app.schemas.movie import (
     MovieDetail,
     MovieEpisode,
     MovieFacet,
+    MoviePlaybackSample,
     MovieSearchResult,
     MovieSourceStatus,
     PlaySource,
@@ -21,12 +26,16 @@ from app.schemas.movie import (
 
 SEARCH_PATH = "/api.php/provide/vod/"
 SEARCH_TIMEOUT = 8.0
-CATALOG_TIMEOUT = 4.0
-DETAIL_TIMEOUT = 4.0
+CATALOG_TIMEOUT = 8.0
+DEFAULT_CATALOG_TIMEOUT = 3.0
+DETAIL_TIMEOUT = 8.0
 PROXY_TIMEOUT = 15.0
 CATALOG_PAGE_SIZE = 24
-AGGREGATE_SOURCE_QUOTA = 12
 SINGLE_SOURCE_QUOTA = 24
+# 暴风/360 等 AppleCMS JSON 接口会忽略 `limit` 参数并固定每页返回 20 条
+# （已通过上游探测验证），分页需按此页大小切分窗口以避免丢行。
+UPSTREAM_PAGE_SIZE = 20
+CLASS_CACHE_TTL = 600.0
 HOT_CANDIDATE_LIMIT = 12
 HOT_CONCURRENCY = 4
 USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
@@ -50,8 +59,12 @@ class MovieSource:
 
 
 MOVIE_SOURCES = (
-    MovieSource("bfzy", "暴风", "https://bfzyapi.com", True, True),
+    MovieSource("bfzy", "暴风", "https://bfzy1.tv", True, True),
     MovieSource("360", "360", "https://360zy.com", True, True),
+    MovieSource("hongniu", "红牛", "https://www.hongniuzy2.com", True, False),
+    MovieSource("haohua", "豪华", "https://hhzyapi.com", True, False),
+    MovieSource("iqiyi", "爱奇艺资源", "https://iqiyizyapi.com", True, False),
+    MovieSource("qilin", "麒麟", "https://www.qlys.cc", True, False),
     MovieSource("lzi", "量子", "https://cj.lziapi.com", False, False),
 )
 SOURCE_BY_KEY = {source.key: source for source in MOVIE_SOURCES}
@@ -75,6 +88,7 @@ class _CatalogSourcePage:
     facet_items: list[MovieCatalogItem]
     categories: list[MovieFacet]
     has_more: bool
+    partial: bool = False
 
 
 def get_movie_source(source_key: str) -> MovieSource:
@@ -99,6 +113,9 @@ def _is_safe_remote(url: str) -> bool:
 
 
 def _source_label(site: str, play_from: str) -> str:
+    source = SOURCE_BY_KEY.get(site)
+    if source is not None:
+        return source.name
     if "bfzy" in play_from or "bfzy" in site:
         return "暴风"
     if "lzi" in play_from:
@@ -147,7 +164,10 @@ def _parse_play_sources(item: dict, source_key: str) -> list[PlaySource]:
             if route_index < len(source_names)
             else "默认线路"
         )
-        episodes = _parse_episodes(group, route_index)
+        episodes = [
+            episode for episode in _parse_episodes(group, route_index)
+            if urlparse(episode.url).path.lower().endswith(".m3u8")
+        ]
         if episodes:
             play_sources.append(
                 PlaySource(
@@ -356,6 +376,20 @@ def _is_type_descendant(
         visited.add(parent_id)
         current = by_id.get(parent_id)
     return False
+
+
+def _expand_type_filter(classes: list[dict], root: str | None) -> str | None:
+    if not root:
+        return root
+    ids = [root]
+    ids.extend(
+        str(entry["type_id"])
+        for entry in classes
+        if str(entry.get("type_id", "")) != root
+        and _is_type_descendant(classes, entry, root)
+    )
+    return ",".join(dict.fromkeys(ids))
+
 def _source_category_type_id(classes: list[dict], category: str) -> str:
     if category == "anime":
         root_matches = [
@@ -374,6 +408,7 @@ def _source_category_type_id(classes: list[dict], category: str) -> str:
             entry
             for entry in classes
             if str(entry.get("type_name", "") or "").strip() == category
+            or str(entry.get("type_id", "")) == category
         ]
     if not matches:
         return ""
@@ -390,6 +425,8 @@ def _build_categories_from_classes(
     has_anime = False
     for classes in class_batches.values():
         root_type_id = _source_content_kind_type_id(classes, content_kind)
+        if content_kind and root_type_id is None:
+            continue
         for entry in classes:
             type_name = str(entry.get("type_name", "") or "").strip()
             type_id = str(entry.get("type_id", "") or "").strip()
@@ -428,6 +465,175 @@ def _build_content_kinds(class_batches: dict[str, list[dict]]) -> list[MovieFace
     return kinds
 
 
+def _source_slice_window(
+    page: int, quota: int, page_size: int
+) -> tuple[int, int, int]:
+    """计算聚合目录中某源在本页应抓取的上游页窗口。
+
+    上游忽略 `limit` 并以固定 `page_size` 分页时，客户端第 `page` 页对应
+    该源全局序列的 [start, start+quota) 区间；返回覆盖该区间的上游页码
+    范围 (first_pg, last_pg) 以及区间在首页码内的偏移 offset。
+    """
+    start = (page - 1) * quota
+    first_pg = start // page_size + 1
+    last_pg = (start + quota - 1) // page_size + 1
+    offset = start % page_size
+    return first_pg, last_pg, offset
+
+
+def _apply_catalog_filters(
+    items: list[MovieCatalogItem],
+    source_key: str,
+    category: str,
+    source_filter_type_id: str | None,
+    time_range: str,
+    year: int | None,
+    query: str = "",
+) -> tuple[list[MovieCatalogItem], list[MovieCatalogItem]]:
+    """返回 (time_filtered, category_filtered)。"""
+    time_filtered = [
+        item
+        for item in items
+        if _matches_time_range(item, time_range)
+        and _matches_year(item, year)
+        and (not query or query.casefold() in item.name.casefold())
+    ]
+    category_filtered = [
+        item
+        for item in time_filtered
+        if not category
+        or source_filter_type_id
+        or (
+            item.type_name == category
+            if source_key == "all"
+            else item.type_id == category
+        )
+    ]
+    return time_filtered, category_filtered
+
+
+def _parse_catalog_payload(
+    source: MovieSource,
+    payload: dict,
+) -> tuple[list[MovieCatalogItem], int, int]:
+    """解析 videolist 响应为 (raw_items, current_page, page_count)。"""
+    raw_items = [
+        parsed
+        for entry in payload.get("list") or []
+        if (parsed := _parse_catalog_item(source, entry)) is not None
+    ]
+    current_page = int(payload.get("page") or 1)
+    page_count = int(payload.get("pagecount") or current_page)
+    return raw_items, current_page, page_count
+
+
+_catalog_payload_cache: dict[tuple, tuple[float, dict]] = {}
+_source_request_limits: WeakKeyDictionary = WeakKeyDictionary()
+
+
+def _source_request_limit(source: MovieSource) -> asyncio.Semaphore:
+    loop = asyncio.get_running_loop()
+    limits = _source_request_limits.setdefault(loop, {})
+    if source.key not in limits:
+        limits[source.key] = asyncio.Semaphore(2)
+    return limits[source.key]
+
+
+async def _fetch_category_group(
+    client: httpx.AsyncClient,
+    source: MovieSource,
+    page: int,
+    type_ids: list[str],
+    query: str,
+    page_size: int,
+) -> dict:
+    # 将各子分类按行交错为固定顺序，父分类为空也不会丢掉子分类影片。
+    width = len(type_ids)
+    start = (page - 1) * page_size
+    slots = []
+    requests = {(type_id, 1) for type_id in type_ids}
+    for position in range(start, start + page_size):
+        local_index, type_index = divmod(position, width)
+        child_page, row = divmod(local_index, UPSTREAM_PAGE_SIZE)
+        key = (type_ids[type_index], child_page + 1)
+        slots.append((key, row))
+        requests.add(key)
+
+    async def fetch(key: tuple[str, int]) -> tuple[tuple[str, int], dict]:
+        payload = await _fetch_catalog_payload(client, source, key[1], key[0], query)
+        return key, payload
+    required = list(dict.fromkeys(key for key, _ in slots))
+    ordered = required + [key for key in sorted(requests) if key not in required]
+    tasks = [asyncio.create_task(fetch(key)) for key in ordered]
+
+    try:
+        done, _ = await asyncio.wait(tasks, timeout=CATALOG_TIMEOUT)
+        batches = {}
+        for task in done:
+            if not task.cancelled() and task.exception() is None:
+                key, payload = task.result()
+                batches[key] = payload
+    finally:
+        for task in tasks:
+            if not task.done():
+                task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+    partial = len(batches) != len(requests)
+    items = []
+    for key, row in slots:
+        payload = batches.get(key)
+        if payload is None or key[1] > int(payload.get("pagecount") or 0):
+            continue
+        rows = payload.get("list") or []
+        if row < len(rows):
+            items.append(rows[row])
+    last_position = 0
+    for index, type_id in enumerate(type_ids):
+        payload = batches.get((type_id, 1))
+        total = int(payload.get("total") or 0) if payload else 0
+        if total:
+            last_position = max(last_position, (total - 1) * width + index + 1)
+    return {
+        "page": page,
+        "pagecount": max((last_position + page_size - 1) // page_size, page + 1 if partial else 0),
+        "list": items,
+        "partial": partial,
+    }
+
+
+async def _fetch_catalog_payload(
+    client: httpx.AsyncClient,
+    source: MovieSource,
+    upstream_page: int,
+    source_filter_type_id: str | None,
+    query: str,
+) -> dict:
+    cache_key = (source.key, upstream_page, source_filter_type_id, query)
+    cached = _catalog_payload_cache.get(cache_key)
+    if cached and time.monotonic() - cached[0] < 30:
+        return cached[1]
+    params = {
+        "ac": "videolist",
+        "pg": upstream_page,
+        "limit": UPSTREAM_PAGE_SIZE,
+    }
+    if source_filter_type_id:
+        params["t"] = source_filter_type_id
+    if query:
+        params["wd"] = query
+    async with _source_request_limit(source):
+        cached = _catalog_payload_cache.get(cache_key)
+        if cached and time.monotonic() - cached[0] < 30:
+            return cached[1]
+        response = await client.get(f"{source.url}{SEARCH_PATH}", params=params)
+        response.raise_for_status()
+        payload = response.json()
+    if len(_catalog_payload_cache) >= 128:
+        _catalog_payload_cache.pop(next(iter(_catalog_payload_cache)))
+    _catalog_payload_cache[cache_key] = (time.monotonic(), payload)
+    return payload
+
+
 async def _fetch_catalog_source(
     client: httpx.AsyncClient,
     source: MovieSource,
@@ -442,43 +648,90 @@ async def _fetch_catalog_source(
 ) -> _CatalogSourcePage:
     if source_filter_type_id is None:
         return _CatalogSourcePage(source, [], [], [], False)
-    params = {"ac": "videolist", "pg": page, "limit": quota}
-    if source_filter_type_id:
-        params["t"] = source_filter_type_id
-    if query:
-        params["wd"] = query
-    response = await client.get(f"{source.url}{SEARCH_PATH}", params=params)
-    response.raise_for_status()
-    payload = response.json()
-    raw_items = [
-        parsed
-        for entry in payload.get("list") or []
-        if (parsed := _parse_catalog_item(source, entry)) is not None
-    ]
-    time_filtered = [
-        item
-        for item in raw_items
-        if _matches_time_range(item, time_range) and _matches_year(item, year)
-    ]
-    category_filtered = [
-        item
-        for item in time_filtered
-        if not category
-        or source_filter_type_id
-        or (
-            item.type_name == category
-            if source_key == "all"
-            else item.type_id == category
+    if "," in source_filter_type_id:
+        payload = await _fetch_category_group(
+            client, source, page, source_filter_type_id.split(","), query, quota
         )
-    ]
-    current_page = int(payload.get("page") or page)
-    page_count = int(payload.get("pagecount") or current_page)
+        raw_items, current_page, page_count = _parse_catalog_payload(source, payload)
+        facet_items, items = _apply_catalog_filters(
+            raw_items, source_key, category, source_filter_type_id, time_range, year, query
+        )
+        return _CatalogSourcePage(
+            source, _sort_updated(items), facet_items, [], current_page < page_count,
+            bool(payload.get("partial")),
+        )
+    if source_key == "all":
+        return await _fetch_aggregate_source_slice(
+            client,
+            source,
+            page,
+            quota,
+            source_key,
+            category,
+            source_filter_type_id,
+            time_range,
+            year,
+            query,
+        )
+    payload = await _fetch_catalog_payload(
+        client, source, page, source_filter_type_id, query
+    )
+    raw_items, current_page, page_count = _parse_catalog_payload(source, payload)
+    time_filtered, category_filtered = _apply_catalog_filters(
+        raw_items, source_key, category, source_filter_type_id, time_range, year, query
+    )
     return _CatalogSourcePage(
         source=source,
         items=_sort_updated(category_filtered),
         facet_items=time_filtered,
         categories=_parse_catalog_categories(payload, source_key, time_filtered),
         has_more=current_page < page_count,
+    )
+
+
+async def _fetch_aggregate_source_slice(
+    client: httpx.AsyncClient,
+    source: MovieSource,
+    page: int,
+    quota: int,
+    source_key: str,
+    category: str,
+    source_filter_type_id: str | None,
+    time_range: str,
+    year: int | None,
+    query: str,
+) -> _CatalogSourcePage:
+    first_pg, last_pg, offset = _source_slice_window(
+        page, quota, UPSTREAM_PAGE_SIZE
+    )
+    raw_items: list[MovieCatalogItem] = []
+    categories: list[MovieFacet] = []
+    page_count = 0
+    for upstream_page in range(first_pg, last_pg + 1):
+        payload = await _fetch_catalog_payload(
+            client, source, upstream_page, source_filter_type_id, query
+        )
+        page_raw, _current_page, page_count = _parse_catalog_payload(
+            source, payload
+        )
+        if upstream_page > page_count:
+            break
+        raw_items.extend(page_raw)
+        categories.extend(
+            _parse_catalog_categories(payload, source_key, page_raw)
+        )
+        if upstream_page == page_count:
+            break
+    sliced = raw_items[offset : offset + quota]
+    time_filtered, category_filtered = _apply_catalog_filters(
+        sliced, source_key, category, source_filter_type_id, time_range, year, query
+    )
+    return _CatalogSourcePage(
+        source=source,
+        items=_sort_updated(category_filtered),
+        facet_items=time_filtered,
+        categories=categories,
+        has_more=last_pg < page_count or offset + quota < len(raw_items),
     )
 
 
@@ -493,6 +746,37 @@ async def _fetch_source_categories(
     response.raise_for_status()
     classes = response.json().get("class") or []
     return classes if isinstance(classes, list) else []
+
+
+_class_cache: dict[str, tuple[float, list[dict]]] = {}
+
+
+def _get_cached_classes(source: MovieSource) -> list[dict] | None:
+    entry = _class_cache.get(source.key)
+    if entry is None:
+        return None
+    cached_at, classes = entry
+    if time.monotonic() - cached_at > CLASS_CACHE_TTL:
+        _class_cache.pop(source.key, None)
+        return None
+    return classes
+
+
+def _set_cached_classes(source: MovieSource, classes: list[dict]) -> None:
+    if classes:
+        _class_cache[source.key] = (time.monotonic(), classes)
+
+
+async def _fetch_source_categories_cached(
+    client: httpx.AsyncClient,
+    source: MovieSource,
+) -> list[dict]:
+    cached = _get_cached_classes(source)
+    if cached is not None:
+        return cached
+    classes = await _fetch_source_categories(client, source)
+    _set_cached_classes(source, classes)
+    return classes
 
 
 def _round_robin_catalog_items(
@@ -528,7 +812,6 @@ async def _fetch_detail_item(
     timeout: float = DETAIL_TIMEOUT,
 ) -> MovieDetail:
     async with httpx.AsyncClient(
-        headers={"User-Agent": USER_AGENT},
         timeout=timeout,
     ) as client:
         response = await client.get(
@@ -649,54 +932,77 @@ async def fetch_catalog(
         else [get_movie_source(source_key)]
     )
     quota = (
-        AGGREGATE_SOURCE_QUOTA if source_key == "all" else SINGLE_SOURCE_QUOTA
+        CATALOG_PAGE_SIZE // len(selected_sources)
+        if source_key == "all" else SINGLE_SOURCE_QUOTA
     )
     try:
         async with httpx.AsyncClient(
-            headers={"User-Agent": USER_AGENT},
             timeout=CATALOG_TIMEOUT,
         ) as client:
-            class_results = await asyncio.gather(
-                *[
-                    _fetch_source_categories(client, source)
+            if not category and not content_kind:
+                # 默认首屏无需分类映射；分类与目录同时请求，慢源不阻塞快源。
+                class_tasks = [
+                    asyncio.create_task(_fetch_source_categories_cached(client, source))
                     for source in selected_sources
-                ],
-                return_exceptions=True,
-            )
-            class_batches = {
-                source.key: classes
-                for source, classes in zip(selected_sources, class_results)
-                if isinstance(classes, list)
-            }
-            catalog_tasks = [
-                _fetch_catalog_source(
-                    client,
-                    source,
-                    page,
-                    quota,
-                    source_key,
-                    category,
-                    (
-                        (
-                            _source_category_type_id(
-                                class_batches.get(source.key, []),
-                                category,
-                            )
-                            or None
-                        )
-                        if category
-                        else _source_content_kind_type_id(
-                            class_batches.get(source.key, []),
-                            content_kind,
-                        )
-                    ),
-                    time_range,
-                    year,
-                    query,
+                ]
+                catalog_tasks = [
+                    asyncio.create_task(_fetch_catalog_source(
+                        client, source, page, quota, source_key, "", "",
+                        time_range, year, query,
+                    ))
+                    for source in selected_sources
+                ]
+                tasks = class_tasks + catalog_tasks
+                try:
+                    await asyncio.wait(tasks, timeout=DEFAULT_CATALOG_TIMEOUT)
+                finally:
+                    for task in tasks:
+                        if not task.done():
+                            task.cancel()
+                    results = await asyncio.gather(*tasks, return_exceptions=True)
+                class_results = results[:len(selected_sources)]
+                batches = results[len(selected_sources):]
+                class_batches = {
+                    source.key: classes
+                    for source, classes in zip(selected_sources, class_results)
+                    if isinstance(classes, list)
+                }
+            else:
+                class_results = await asyncio.gather(
+                    *[
+                        _fetch_source_categories_cached(client, source)
+                        for source in selected_sources
+                    ],
+                    return_exceptions=True,
                 )
-                for source in selected_sources
-            ]
-            batches = await asyncio.gather(*catalog_tasks, return_exceptions=True)
+                class_batches = {
+                    source.key: classes
+                    for source, classes in zip(selected_sources, class_results)
+                    if isinstance(classes, list)
+                }
+                catalog_tasks = [
+                    _fetch_catalog_source(
+                        client,
+                        source,
+                        page,
+                        quota,
+                        source_key,
+                        category,
+                        _expand_type_filter(
+                            class_batches.get(source.key, []),
+                            (
+                                _source_category_type_id(class_batches.get(source.key, []), category) or None
+                                if category
+                                else _source_content_kind_type_id(class_batches.get(source.key, []), content_kind)
+                            ),
+                        ),
+                        time_range,
+                        year,
+                        query,
+                    )
+                    for source in selected_sources
+                ]
+                batches = await asyncio.gather(*catalog_tasks, return_exceptions=True)
     except httpx.HTTPError as exc:
         raise MovieSourceError(f"片库加载失败: {exc}") from exc
 
@@ -717,11 +1023,13 @@ async def fetch_catalog(
             MovieSourceStatus(
                 source_site=source.key,
                 source_name=source.name,
-                status="ok",
+                status="failed" if batch.partial else "ok",
             )
         )
 
-    partial = len(successful_pages) != len(selected_sources)
+    partial = len(successful_pages) != len(selected_sources) or any(
+        batch.partial for batch in successful_pages
+    )
     upstream_has_more = any(batch.has_more for batch in successful_pages)
     has_more = not partial and upstream_has_more
     facet_items = [item for batch in successful_pages for item in batch.facet_items]
@@ -794,8 +1102,7 @@ async def search_movie(keyword: str) -> list[MovieSearchResult]:
     if not legacy_sites:
         return []
 
-    headers = {"User-Agent": USER_AGENT}
-    async with httpx.AsyncClient(headers=headers, timeout=SEARCH_TIMEOUT) as client:
+    async with httpx.AsyncClient(timeout=SEARCH_TIMEOUT) as client:
         batches = await asyncio.gather(
             *[_fetch_site(client, site, keyword) for site in legacy_sites],
             return_exceptions=True,
@@ -810,18 +1117,43 @@ async def search_movie(keyword: str) -> list[MovieSearchResult]:
     return results
 
 
+_EXT_URI_TAGS = ("#EXT-X-KEY:", "#EXT-X-MAP:")
+
+
+def _rewrite_uri_attribute(line: str, base_url: str, via_proxy: bool) -> str:
+    """改写 #EXT-X-KEY / #EXT-X-MAP 行内 URI 属性，解析相对地址并可走代理。"""
+    match = re.search(r'URI\s*=\s*"([^"]*)"', line, flags=re.IGNORECASE)
+    if match:
+        uri = match.group(1)
+        start, end = match.span(1)
+    else:
+        match = re.search(r"URI\s*=\s*([^,\s]+)", line, flags=re.IGNORECASE)
+        if not match:
+            return line
+        uri = match.group(1)
+        start, end = match.span(1)
+    absolute = urljoin(base_url, uri)
+    resolved = _proxy_url(absolute, via_proxy=via_proxy) if via_proxy else absolute
+    return line[:start] + resolved + line[end:]
+
+
 def rewrite_m3u8(content: str, base_url: str, via_proxy: bool = False) -> str:
     is_master = "#EXT-X-STREAM-INF" in content
+    proxy = is_master or via_proxy
     lines: list[str] = []
     for line in content.splitlines():
         stripped = line.strip()
-        if not stripped or stripped.startswith("#"):
+        if not stripped:
+            lines.append(line)
+            continue
+        if stripped.startswith(_EXT_URI_TAGS):
+            lines.append(_rewrite_uri_attribute(line, base_url, proxy))
+            continue
+        if stripped.startswith("#"):
             lines.append(line)
             continue
         absolute = urljoin(base_url, stripped)
-        resolved_url = (
-            _proxy_url(absolute, via_proxy) if is_master or via_proxy else absolute
-        )
+        resolved_url = _proxy_url(absolute, via_proxy) if proxy else absolute
         lines.append(resolved_url)
     return "\n".join(lines) + "\n"
 
@@ -862,3 +1194,41 @@ async def fetch_remote_bytes(url: str) -> tuple[bytes, str]:
         response = await client.get(url)
         response.raise_for_status()
         return response.content, response.headers.get("content-type", "video/mp2t")
+
+
+async def fetch_playback_sample(url: str, position: float) -> MoviePlaybackSample:
+    for _ in range(3):
+        content, base_url = await fetch_m3u8(url)
+        if not content.lstrip().startswith("#EXTM3U"):
+            raise MovieSourceError("播放清单无效")
+        lines = [line.strip() for line in content.splitlines() if line.strip()]
+        if "#EXT-X-STREAM-INF" in content:
+            index = next(index for index, line in enumerate(lines) if line.startswith("#EXT-X-STREAM-INF"))
+            child = next((line for line in lines[index + 1:] if not line.startswith("#")), "")
+            if not child:
+                raise MovieSourceError("播放清单缺少子线路")
+            url = urljoin(base_url, child)
+            continue
+        if "#EXT-X-BYTERANGE" in content:
+            raise MovieSourceError("该清单暂不支持分片短测")
+        elapsed = 0.0
+        length = 0.0
+        selected_url = last_url = ""
+        selected_duration = last_duration = 0.0
+        for line in lines:
+            if line.startswith("#EXTINF:"):
+                try:
+                    length = float(line[8:].split(",", 1)[0])
+                except ValueError as exc:
+                    raise MovieSourceError("视频分片时长无效") from exc
+            elif not line.startswith("#") and isfinite(length) and length > 0:
+                if not selected_url and elapsed + length > position:
+                    selected_url, selected_duration = line, length
+                elapsed += length
+                last_url, last_duration = line, length
+                length = 0.0
+        segment_url = urljoin(base_url, selected_url or last_url)
+        if not last_url or not _is_safe_remote(segment_url):
+            raise MovieSourceError("缺少可用于测速的视频分片")
+        return MoviePlaybackSample(duration=elapsed, segment_duration=selected_duration or last_duration, segment_url=segment_url)
+    raise MovieSourceError("播放清单嵌套过深")

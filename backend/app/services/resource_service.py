@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import mimetypes
 import re
 from datetime import UTC, datetime
+from functools import wraps
 from pathlib import Path
+from threading import RLock
 from typing import Any, Literal
 from uuid import uuid4
 
@@ -18,6 +21,7 @@ from app.core.storage import (
     get_tool_upload_dir,
 )
 from app.schemas.admin import PublishedResource, ResourceKind
+from app.schemas.software import ResourceUpdateRequest, SoftwareMetadata
 from app.services.admin_auth_service import CurrentAccount
 
 SAFE_FILE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
@@ -34,9 +38,26 @@ TOOL_EXTENSIONS = {
     ".appimage",
     ".deb",
     ".rpm",
+    ".dmg",
+    ".pkg",
+    ".xz",
+    ".zst",
 }
 TEXT_LIMITS = {"name": 80, "summary": 160, "category": 20, "note": 400}
 FIELD_LABELS = {"name": "资源名称", "summary": "摘要", "category": "分类"}
+APP_FIELDS = {
+    "name", "summary", "category", "tags", "developer", "homepage_url",
+    "license", "description", "icon_url", "screenshots", "featured",
+}
+_metadata_lock = RLock()
+
+
+def _metadata_transaction(action):
+    @wraps(action)
+    def wrapped(*args, **kwargs):
+        with _metadata_lock:
+            return action(*args, **kwargs)
+    return wrapped
 
 
 def _now() -> datetime:
@@ -53,6 +74,7 @@ def _ensure_storage() -> None:
         directory.mkdir(parents=True, exist_ok=True)
 
 
+@_metadata_transaction
 def _read_metadata() -> list[dict[str, Any]]:
     _ensure_storage()
     metadata_file = get_resource_metadata_file()
@@ -63,10 +85,15 @@ def _read_metadata() -> list[dict[str, Any]]:
 
 
 def _write_metadata(items: list[dict[str, Any]]) -> None:
-    get_resource_metadata_file().write_text(
-        json.dumps(items, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
+    metadata_file = get_resource_metadata_file()
+    temporary = metadata_file.with_name(f".{metadata_file.name}.{uuid4().hex}.tmp")
+    try:
+        temporary.write_text(
+            json.dumps(items, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        temporary.replace(metadata_file)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def _normalize_file_name(file_name: str) -> str:
@@ -122,6 +149,11 @@ def _to_resource(item: dict[str, Any]) -> PublishedResource:
         wget_command=wget_command,
         owner_username=item.get("owner_username", "admin"),
         created_at=datetime.fromisoformat(item["created_at"]),
+        **SoftwareMetadata.model_validate({
+            key: item[key] for key in SoftwareMetadata.model_fields if key in item
+        } | {"software_id": item.get("software_id") or item["id"]}).model_dump(),
+        sha256=item.get("sha256", ""),
+        updated_at=datetime.fromisoformat(item.get("updated_at") or item["created_at"]),
     )
 
 
@@ -149,6 +181,7 @@ def count_resources_owned_by(username: str) -> int:
     return count_resources_by_owner().get(username, 0)
 
 
+@_metadata_transaction
 def reassign_resource_owner(*, old_username: str, new_username: str) -> int:
     if old_username == new_username:
         return 0
@@ -196,6 +229,7 @@ def _clean_list(value: list[str], fallback: list[str], *, limit: int) -> list[st
     return cleaned_items[:limit]
 
 
+@_metadata_transaction
 def save_uploaded_resource(
     *,
     owner: CurrentAccount,
@@ -207,31 +241,25 @@ def save_uploaded_resource(
     platforms: list[str],
     tags: list[str],
     note: str,
+    metadata: SoftwareMetadata | None = None,
 ) -> PublishedResource:
     _ensure_storage()
+    metadata = metadata or SoftwareMetadata()
+    items = _read_metadata()
+    group = [item for item in items if (item.get("software_id") or item["id"]) == metadata.software_id]
+    if metadata.software_id and not group:
+        raise HTTPException(status_code=404, detail="要添加版本的软件不存在")
+    if any(item.get("owner_username", "admin") != owner.username for item in group) and not owner.can_view_all_resources:
+        raise HTTPException(status_code=403, detail="无权为其他账号的软件添加版本")
     file_name = _normalize_file_name(file.filename or "")
     _validate_extension(kind, file_name)
-    target_dir = _resource_dirs()[kind]
-    target_path = target_dir / file_name
+    target_path = _resource_dirs()[kind] / file_name
     if target_path.exists():
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="同名文件已存在，请先删除旧文件或更换文件名",
-        )
-
-    content = file.file.read()
-    if not content:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="上传文件不能为空",
-        )
-
-    target_path.write_bytes(content)
-    content_type = file.content_type or mimetypes.guess_type(file_name)[0] or (
-        "application/octet-stream"
-    )
+        raise HTTPException(status_code=409, detail="同名文件已存在，请更换文件名")
     download_url, root_url = _build_public_paths(kind, file_name)
+    now = _now().isoformat()
     item = {
+        **metadata.model_dump(),
         "id": uuid4().hex,
         "name": _clean_text(name, "name"),
         "summary": _clean_text(summary, "summary"),
@@ -240,20 +268,67 @@ def save_uploaded_resource(
         "tags": _clean_list(tags, ["下载"], limit=6),
         "note": note.strip()[: TEXT_LIMITS["note"]],
         "file_name": file_name,
-        "content_type": content_type,
-        "file_size": len(content),
+        "content_type": file.content_type or mimetypes.guess_type(file_name)[0] or "application/octet-stream",
         "kind": kind,
         "download_url": download_url,
         "root_url": root_url,
-        "owner_username": owner.username,
-        "created_at": _now().isoformat(),
+        "owner_username": group[0].get("owner_username", "admin") if group else owner.username,
+        "created_at": now,
+        "updated_at": now,
     }
-    items = _read_metadata()
-    items.append(item)
-    _write_metadata(items)
+    item["software_id"] = metadata.software_id or item["id"]
+    if group:
+        for key in APP_FIELDS:
+            item[key] = group[0].get(key, item.get(key))
+    digest = hashlib.sha256()
+    size = 0
+    output = target_path.open("xb")
+    try:
+        with output:
+            while chunk := file.file.read(1024 * 1024):
+                output.write(chunk)
+                digest.update(chunk)
+                size += len(chunk)
+        if not size:
+            raise HTTPException(status_code=400, detail="上传文件不能为空")
+        item.update(file_size=size, sha256=digest.hexdigest())
+        items.append(item)
+        _write_metadata(items)
+    except Exception:
+        target_path.unlink(missing_ok=True)
+        raise
     return _to_resource(item)
 
 
+@_metadata_transaction
+def update_resource(resource_id: str, actor: CurrentAccount, payload: ResourceUpdateRequest) -> PublishedResource:
+    items = _read_metadata()
+    selected = next((item for item in items if item["id"] == resource_id), None)
+    if selected is None:
+        raise HTTPException(status_code=404, detail="资源不存在")
+    group_id = selected.get("software_id") or selected["id"]
+    group = [item for item in items if (item.get("software_id") or item["id"]) == group_id]
+    if any(item.get("owner_username", "admin") != actor.username for item in group) and not actor.can_view_all_resources:
+        raise HTTPException(status_code=403, detail="无权修改其他账号的软件")
+    changes = payload.model_dump(exclude_unset=True)
+    if "software_id" in changes and changes.pop("software_id") != group_id:
+        raise HTTPException(status_code=400, detail="不能修改已有软件的分组")
+    for key in ("name", "summary", "category"):
+        if key in changes:
+            changes[key] = _clean_text(changes[key], key)
+    if "platforms" in changes:
+        changes["platforms"] = _clean_list(changes["platforms"], ["Web"], limit=4)
+    if "tags" in changes:
+        changes["tags"] = _clean_list(changes["tags"], ["下载"], limit=6)
+    now = _now().isoformat()
+    for item in group:
+        item.update({key: value for key, value in changes.items() if key in APP_FIELDS or item is selected})
+        item["updated_at"] = now
+    _write_metadata(items)
+    return _to_resource(selected)
+
+
+@_metadata_transaction
 def delete_resource(resource_id: str, actor: CurrentAccount) -> None:
     items = _read_metadata()
     retained_items: list[dict[str, Any]] = []

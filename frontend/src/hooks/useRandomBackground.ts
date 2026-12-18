@@ -176,7 +176,7 @@ export function useRandomBackground() {
               }),
           );
         };
-        if ("requestIdleCallback" in window) {
+        if (typeof window.requestIdleCallback === "function") {
           window.requestIdleCallback(preloadRest, { timeout: 4000 });
         } else {
           window.setTimeout(preloadRest, 1500);

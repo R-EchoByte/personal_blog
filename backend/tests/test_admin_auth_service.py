@@ -1,3 +1,5 @@
+from concurrent.futures import ThreadPoolExecutor
+
 from fastapi import HTTPException
 
 from app.core.settings import settings
@@ -45,17 +47,22 @@ class AdminAuthServiceTestCase(BackendTestCase):
         updated = update_managed_account(
             actor=system_actor,
             username="bob",
+            new_username="bob-renamed",
             new_password="BobPass456!",
             new_role="admin",
         )
         self.assertEqual(updated.role, "admin")
+        self.assertEqual(updated.username, "bob-renamed")
+        with self.assertRaises(HTTPException) as old_identity:
+            authenticate_admin("bob", "BobPass456!")
+        self.assertEqual(old_identity.exception.status_code, 401)
 
-        token = authenticate_admin("bob", "BobPass456!")
+        token = authenticate_admin("bob-renamed", "BobPass456!")
         self.assertEqual(token.role, "admin")
 
-        delete_managed_account(actor=system_actor, username="bob")
+        delete_managed_account(actor=system_actor, username="bob-renamed")
         with self.assertRaises(HTTPException) as context:
-            authenticate_admin("bob", "BobPass456!")
+            authenticate_admin("bob-renamed", "BobPass456!")
         self.assertEqual(context.exception.status_code, 401)
 
     def test_update_admin_credentials_reissues_login_identity(self) -> None:
@@ -82,3 +89,16 @@ class AdminAuthServiceTestCase(BackendTestCase):
         with self.assertRaises(HTTPException) as context:
             authenticate_admin("carol", "CarolPass123!")
         self.assertEqual(context.exception.status_code, 401)
+
+    def test_parallel_authentication_keeps_account_readable(self):
+        system = CurrentAccount(settings.admin_username, "system")
+        create_managed_account(
+            actor=system, username="alice",
+            password="parallel-test-password", role="user",
+        )
+        token = authenticate_admin("alice", "parallel-test-password").token
+        with ThreadPoolExecutor(max_workers=8) as executor:
+            accounts = list(executor.map(
+                lambda _: verify_admin_token(token), range(64)
+            ))
+        self.assertEqual([account.username for account in accounts], ["alice"] * 64)

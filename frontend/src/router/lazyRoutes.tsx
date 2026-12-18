@@ -11,6 +11,8 @@ const SoftwareAccountAdminPage = lazy(
 );
 const SoftwareAdminPage = lazy(() => import("../pages/SoftwareAdminPage"));
 const SoftwarePage = lazy(() => import("../pages/SoftwarePage"));
+const SoftwareDetailPage = lazy(() => import("../pages/SoftwareDetailPage"));
+const IoTControlPage = lazy(() => import("../pages/IoTControlPage"));
 
 const routeImporters = {
   "/": () => import("../pages/HomePage"),
@@ -22,6 +24,7 @@ const routeImporters = {
   "/movies": () => import("../pages/MoviesPage"),
   "*": () => import("../pages/NotFoundPage"),
   "/movies/play": () => import("../pages/MoviePlayerPage"),
+  "/iot-control": () => import("../pages/IoTControlPage"),
 } as const;
 
 const prefetchedRoutes = new Set<string>();
@@ -46,7 +49,9 @@ export const lazyRouteElements = {
   home: withSuspense(<HomePage />),
   blog: withSuspense(<BlogPage />),
   ai: withSuspense(<AiToolsPage />),
+  iotControl: withSuspense(<IoTControlPage />),
   software: withSuspense(<SoftwarePage />),
+  softwareDetail: withSuspense(<SoftwareDetailPage />),
   softwareAdmin: withSuspense(<SoftwareAdminPage />),
   softwareAccountAdmin: withSuspense(<SoftwareAccountAdminPage />),
   movies: withSuspense(<MoviesPage />),

@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import json
+import os
 from collections.abc import Mapping
+from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import TypedDict, cast
 
 from app.core.settings import settings
@@ -178,10 +181,17 @@ def _normalize_store_payload(payload: object) -> AccountStore:
 def write_account_store(store: AccountStore) -> None:
     credentials_file = get_admin_credentials_file()
     get_metadata_dir().mkdir(parents=True, exist_ok=True)
-    credentials_file.write_text(
-        json.dumps(store, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
+    temporary = None
+    try:
+        with NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=credentials_file.parent, delete=False
+        ) as handle:
+            temporary = Path(handle.name)
+            json.dump(store, handle, ensure_ascii=False, indent=2)
+        os.replace(temporary, credentials_file)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
 
 
 def read_account_store() -> AccountStore:
@@ -191,7 +201,8 @@ def read_account_store() -> AccountStore:
     if credentials_file.is_file():
         payload = json.loads(credentials_file.read_text(encoding="utf-8"))
         store = _normalize_store_payload(payload)
-        write_account_store(store)
+        if payload != store:
+            write_account_store(store)
         return store
 
     store: AccountStore = {"system": None, "accounts": []}

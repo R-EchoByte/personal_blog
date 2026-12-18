@@ -12,6 +12,7 @@ import {
   updateAdminCredentials,
   updateAdminAccount,
   uploadPublishedResource,
+  updatePublishedResource,
 } from "./softwareAdminApi";
 import {
   buildAdminProfile,
@@ -26,19 +27,10 @@ import type {
   AdminAccountUpdatePayload,
   AdminProfile,
   PublishedResource,
-  ToolCategory,
 } from "./types";
+import type { UploadFormState } from "./softwareAdminWorkspaceModel";
 
-type UploadPayload = {
-  kind: "script" | "tool";
-  name: string;
-  summary: string;
-  category: Exclude<ToolCategory, "全部">;
-  platforms: string;
-  tags: string;
-  note: string;
-  file: File | null;
-};
+type UploadPayload = UploadFormState;
 
 export function useSoftwareAdmin() {
   const [publishedResources, setPublishedResources] = useState<PublishedResource[]>([]);
@@ -281,16 +273,7 @@ export function useSoftwareAdmin() {
     setUploadBusy(true);
     clearFeedback();
     try {
-      await uploadPublishedResource(token, {
-        file: payload.file,
-        kind: payload.kind,
-        name: payload.name,
-        summary: payload.summary,
-        category: payload.category,
-        platforms: payload.platforms,
-        tags: payload.tags,
-        note: payload.note,
-      });
+      await uploadPublishedResource(token, { ...payload, file: payload.file });
       await refreshResources(token);
       setStatusMessage(
         payload.kind === "script"
@@ -304,6 +287,21 @@ export function useSoftwareAdmin() {
     } finally {
       setUploadBusy(false);
     }
+  }
+
+  async function handleUpdateResource(id: string, value: UploadPayload) {
+    const token = getStoredAdminToken();
+    if (!token) return false;
+    setActionBusy(true); clearFeedback();
+    try {
+      await updatePublishedResource(token, id, value);
+      await refreshResources(token);
+      setStatusMessage("软件与版本资料已保存。");
+      return true;
+    } catch (error) {
+      setErrorMessage(resolveActionError(error, "保存资料失败"));
+      return false;
+    } finally { setActionBusy(false); }
   }
 
   async function handleDelete(resourceId: string) {
@@ -411,6 +409,7 @@ export function useSoftwareAdmin() {
     handleUpdateAccount,
     handleDeleteAdminAccount,
     handleUpload,
+    handleUpdateResource,
     handleDelete,
   };
 }

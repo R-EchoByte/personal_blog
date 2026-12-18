@@ -1,28 +1,39 @@
 import type { BlogNote } from "./blogData";
-import { FILE_TYPE_LABEL, type FontScaleKey, getPreviewTone } from "./blogUi";
+import { formatFileSize } from "./blogData";
+import { MarkdownNote } from "./MarkdownNote";
+import type { FontScaleKey } from "./blogUi";
+import { NoteIcon } from "./NoteIcon";
 
 type BlogPreviewProps = {
   note: BlogNote;
+  notesById: Map<string, BlogNote>;
+  token: string | null;
   fontScale: FontScaleKey;
   fontScaleIndex: number;
   isDefaultScale: boolean;
   onFontScaleChange: (direction: "down" | "reset" | "up") => void;
+  onSelectNote: (noteId: string) => void;
 };
 
 export function BlogPreview({
   note,
+  notesById,
+  token,
   fontScale,
   fontScaleIndex,
   isDefaultScale,
   onFontScaleChange,
+  onSelectNote,
 }: BlogPreviewProps) {
   return (
     <main className="blog-preview">
+      <div className="blog-note-tabbar">
+        <div className="blog-note-tab"><NoteIcon name="file" /><span>{note.fileName}</span></div>
+        <span className="blog-reading-mode">阅读模式</span>
+      </div>
       <div className="blog-preview-head">
-        <div className="blog-preview-title">
-          <span>{getPreviewTone(note.fileType)}</span>
-          <h1>{note.fileName}</h1>
-          <p>{note.title}</p>
+        <div className="blog-preview-title" title={note.id}>
+          <span>{note.folder}</span><span className="blog-path-separator">/</span><strong>{note.fileName}</strong>
         </div>
         <div className="blog-preview-meta">
           <div className="blog-font-toolbar" aria-label="预览字号控制">
@@ -56,43 +67,27 @@ export function BlogPreview({
               </button>
             </div>
           </div>
-          <span>{FILE_TYPE_LABEL[note.fileType]}</span>
-          <span>{note.fileSize}</span>
-          <span>{note.updatedAt}</span>
         </div>
       </div>
 
       <div className="blog-preview-scroll">
-        <div className={`blog-note-sheet is-${note.fileType} is-font-${fontScale}`}>
+        <div className={`blog-note-sheet is-font-${fontScale}`}>
           <div className="blog-note-sheet-head">
-            <span>{note.summary}</span>
+            <span>MARKDOWN</span>
+            <h1>{note.fileName.replace(/\.(md|markdown)$/i, "")}</h1>
           </div>
-
-          {note.fileType === "image" ? (
-            <div className="blog-note-asset">
-              <div className="blog-note-asset-box">
-                <span>图片占位预览</span>
-                <strong>{note.fileName}</strong>
-              </div>
-            </div>
-          ) : null}
-
-          {note.fileType === "pdf" ? (
-            <div className="blog-note-asset">
-              <div className="blog-note-asset-box">
-                <span>PDF 占位预览</span>
-                <strong>{note.fileName}</strong>
-              </div>
-            </div>
-          ) : null}
-
-          <div className="blog-note-content">
-            {note.content.map((paragraph) => (
-              <p key={paragraph}>{paragraph}</p>
-            ))}
-          </div>
+          <MarkdownNote
+            note={note}
+            notesById={notesById}
+            token={token}
+            onSelectNote={onSelectNote}
+          />
         </div>
       </div>
+      <footer className="blog-reader-status">
+        <span><NoteIcon name="file" />{note.folder}</span>
+        <span>{formatFileSize(note.fileSize)}<i />同步于 {note.updatedAt}</span>
+      </footer>
     </main>
   );
 }

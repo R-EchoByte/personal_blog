@@ -98,7 +98,7 @@
 .quick-links {
   display: flex;
   justify-content: center;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   gap: 14px;
   margin-top: 12px;
 }
@@ -205,7 +205,6 @@
   }
 
   .quick-links {
-    flex-wrap: wrap;
     gap: 11px;
   }
 

@@ -5,6 +5,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app.schemas.software import SoftwareMetadata
+
 ResourceKind = Literal["script", "tool"]
 AccountRole = Literal["system", "admin", "user"]
 
@@ -55,7 +57,7 @@ class AdminAccountUpdateRequest(BaseModel):
     new_role: Literal["admin", "user"] | None = None
 
 
-class PublishedResource(BaseModel):
+class PublishedResource(SoftwareMetadata):
     id: str
     name: str
     summary: str
@@ -72,6 +74,8 @@ class PublishedResource(BaseModel):
     wget_command: str | None = None
     owner_username: str
     created_at: datetime
+    sha256: str = ""
+    updated_at: datetime | None = None
 
 
 class ResourceListResponse(BaseModel):

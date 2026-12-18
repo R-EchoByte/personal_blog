@@ -1,0 +1,57 @@
+services:
+  postgres:
+    image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+    container_name: resohub-thingsboard-db
+    restart: unless-stopped
+    mem_limit: 320m
+    cpus: 0.5
+    environment:
+      POSTGRES_DB: thingsboard
+      POSTGRES_USER: thingsboard
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+    command: ["postgres", "-c", "shared_buffers=64MB", "-c", "max_connections=40", "-c", "work_mem=4MB"]
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U thingsboard -d thingsboard"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+  thingsboard:
+    image: thingsboard/tb-node:4.3.1.9@sha256:3795fa72d86f8cf7908f532a742447fb18a2cbb7a69d9438f87f2a0ef233c4fc
+    container_name: resohub-thingsboard
+    restart: unless-stopped
+    mem_limit: 1536m
+    cpus: 1.25
+    environment:
+      TB_SERVICE_ID: resohub-native-iot
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/thingsboard
+      SPRING_DATASOURCE_USERNAME: thingsboard
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?}
+      SPRING_DATASOURCE_MAXIMUM_POOL_SIZE: "12"
+      JAVA_OPTS: "-Xms256m -Xmx768m -XX:MaxDirectMemorySize=128m -XX:ActiveProcessorCount=2"
+      TB_QUEUE_TYPE: in-memory
+      HTTP_BIND_PORT: "8080"
+      MQTT_BIND_PORT: "1883"
+      COAP_ENABLED: "false"
+      LWM2M_ENABLED: "false"
+      SNMP_ENABLED: "false"
+      SECURITY_JWT_TOKEN_SIGNING_KEY: ${JWT_SIGNING_KEY:?}
+    ports:
+      - "127.0.0.1:8086:8080"
+      - "127.0.0.1:1884:1883"
+    volumes:
+      - thingsboard-data:/data
+      - thingsboard-logs:/var/log/thingsboard
+    depends_on:
+      postgres: { condition: service_healthy }
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "3" }
+volumes:
+  postgres-data:
+  thingsboard-data:
+  thingsboard-logs:

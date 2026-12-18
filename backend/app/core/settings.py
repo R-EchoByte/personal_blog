@@ -17,6 +17,10 @@ class Settings(BaseSettings):
     admin_token_ttl_hours: int = 24
     movie_source_sites: str = "https://bfzyapi.com,https://cj.lziapi.com,https://360zy.com"
     public_site_url: str = "https://resohub.top"
+    github_token: str = ""
+    github_proxy: str = ""
+    notes_data_dir: str = ""
+    iot_control_shares_file: str = ""
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
 

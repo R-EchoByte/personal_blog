@@ -6,14 +6,16 @@ from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import Response
 from httpx import HTTPError
 
-from app.schemas.movie import MovieCatalogPage, MovieDetail, MovieSearchResult
+from app.schemas.movie import MovieCatalogPage, MovieDetail, MoviePlaybackSample, MovieSearchResult
 from app.services.movie_source_service import (
     CONTENT_KIND_RULES,
+    SOURCE_BY_KEY,
     MovieNotFoundError,
     MovieSourceError,
     fetch_catalog,
     fetch_m3u8,
     fetch_movie_detail,
+    fetch_playback_sample,
     fetch_remote_bytes,
     rewrite_m3u8,
     search_movie,
@@ -33,7 +35,7 @@ SEGMENT_SUFFIXES = (
     ".webp",
 )
 COVER_SUFFIXES = (".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif")
-SOURCE_KEYS = {"all", "bfzy", "360", "lzi"}
+SOURCE_KEYS = {"all", *SOURCE_BY_KEY}
 TIME_RANGES = {"all", "24h", "7d", "30d"}
 SORTS = {"updated_desc", "hot"}
 
@@ -161,6 +163,17 @@ async def cover(u: str = Query(min_length=8)) -> Response:
         media_type=content_type,
         headers={"Cache-Control": "public, max-age=86400"},
     )
+
+
+@router.get("/movies/sample", response_model=MoviePlaybackSample)
+async def playback_sample(u: str = Query(min_length=8), position: float = Query(default=30, ge=0)) -> MoviePlaybackSample:
+    try:
+        _validate_remote_url(u)
+        return await fetch_playback_sample(u, position)
+    except MovieSourceError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except HTTPError as exc:
+        raise HTTPException(status_code=502, detail=f"播放清单请求失败: {exc}") from exc
 
 
 @router.get("/movies/proxy")

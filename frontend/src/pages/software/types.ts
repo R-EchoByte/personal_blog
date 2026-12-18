@@ -1,4 +1,5 @@
-export type ToolCategory = "全部" | "系统" | "开发" | "运维" | "网络" | "效率";
+export type ToolCategory = "全部" | "系统" | "开发" | "运维" | "网络" | "效率" | "影音"
+  | "智能编程" | "通用智能体" | "智能工作流" | "本地智能体" | "智能体框架" | "物联网";
 export type ToolPlatform = "Windows" | "Linux" | "macOS" | "Web";
 
 export type ToolItem = {
@@ -11,13 +12,9 @@ export type ToolItem = {
   note: string;
   detailUrl: string;
   downloadUrl: string;
+  serviceUrl?: string;
 };
 
-export type PlatformOverview = {
-  platform: ToolPlatform;
-  title: string;
-  description: string;
-};
 
 export type PublishedResource = {
   id: string;
@@ -36,6 +33,19 @@ export type PublishedResource = {
   wget_command: string | null;
   owner_username: string;
   created_at: string;
+  software_id: string;
+  version: string;
+  architecture: string;
+  developer: string;
+  homepage_url: string;
+  license: string;
+  description: string;
+  icon_url: string;
+  screenshots: string[];
+  changelog: string;
+  featured: boolean;
+  sha256: string;
+  updated_at: string | null;
 };
 
 export type AdminProfile = {

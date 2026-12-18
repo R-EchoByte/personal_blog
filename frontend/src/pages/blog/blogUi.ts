@@ -7,12 +7,6 @@ export type TreeNode = {
   notes: BlogNote[];
 };
 
-export const FILE_TYPE_LABEL: Record<BlogNote["fileType"], string> = {
-  md: "MD",
-  pdf: "PDF",
-  image: "IMG",
-};
-
 export const FONT_SCALE_STEPS = ["xs", "compact", "default", "large", "xl"] as const;
 export const DEFAULT_FONT_SCALE = "default" as const;
 
@@ -70,10 +64,4 @@ export function getDefaultExpandedPaths(notes: BlogNote[]) {
       return nextPath;
     }, "");
   return paths;
-}
-
-export function getPreviewTone(fileType: BlogNote["fileType"]) {
-  if (fileType === "pdf") return "文档预览";
-  if (fileType === "image") return "图像预览";
-  return "Markdown 预览";
 }

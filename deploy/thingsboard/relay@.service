@@ -1,0 +1,22 @@
+[Unit]
+Description=Project simulated relay %i
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/resohub-thingsboard
+Environment=HOME_RELAY_DEVICE_KEY=%i
+Environment=HOME_RELAY_STATE_FILE=%i-state.json
+ExecStart=/opt/resohub-thingsboard/relay-venv/bin/python /opt/resohub-thingsboard/home_relay_simulator.py
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/opt/resohub-thingsboard
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

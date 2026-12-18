@@ -1,11 +1,27 @@
 .moviehub-page {
+  --accent: #ff6a00;
+  --accent-strong: #ff8a3d;
+  --accent-soft: rgba(255, 106, 0, 0.14);
+  --bg: #0b0e13;
+  --bg-soft: #10141b;
+  --surface: #161b23;
+  --surface-2: #1c232d;
+  --border: rgba(255, 255, 255, 0.08);
+  --text: #eef1f5;
+  --text-dim: #9aa4b2;
+  --text-faint: #67717e;
+  --font-display: "Noto Serif SC", "Source Han Serif SC", "Songti SC", serif;
+  --font-body: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-mono: "IBM Plex Mono", "Cascadia Mono", "SFMono-Regular", monospace;
+
   height: 100dvh;
   overflow-x: hidden;
   overflow-y: auto;
-  scrollbar-color: #c89e50 #171b1f;
+  scrollbar-color: var(--accent) var(--bg-soft);
   scrollbar-gutter: stable;
-  background: #f7f8fa;
-  color: #1d252c;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
   overscroll-behavior: contain;
 }
 
@@ -14,24 +30,29 @@
 }
 
 .moviehub-page::-webkit-scrollbar-track {
-  background: #171b1f;
+  background: var(--bg-soft);
 }
 
 .moviehub-page::-webkit-scrollbar-thumb {
-  border: 3px solid #171b1f;
+  border: 3px solid var(--bg-soft);
   border-radius: 999px;
-  background: #c89e50;
+  background: var(--accent);
 }
 
 .moviehub-masthead {
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  background: #121518;
-  color: #f6f3eb;
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  border-bottom: 1px solid var(--border);
+  background: rgba(11, 14, 19, 0.92);
+  backdrop-filter: blur(14px);
 }
 
 .moviehub-masthead-inner,
-.moviehub-filter-inner,
-.moviehub-content {
+.moviehub-filterbar-inner,
+.moviehub-content,
+.moviehub-hero-inner,
+.moviehub-latest {
   width: min(1260px, calc(100% - 40px));
   margin: 0 auto;
 }
@@ -39,47 +60,78 @@
 .moviehub-masthead-inner {
   display: flex;
   align-items: center;
-  gap: 30px;
-  min-height: 72px;
+  gap: 24px;
+  min-height: 64px;
 }
 
 .moviehub-brand {
   display: inline-flex;
   align-items: center;
   gap: 9px;
-  color: #f0ca78;
-  font-family: "Noto Serif SC", "Source Han Serif SC", serif;
-  font-size: 25px;
+  color: var(--accent);
+  font-family: var(--font-display);
+  font-size: 23px;
   font-weight: 900;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
   text-decoration: none;
   white-space: nowrap;
 }
 
 .moviehub-brand-mark {
   display: grid;
-  width: 27px;
-  height: 27px;
+  width: 28px;
+  height: 28px;
   place-items: center;
-  border-radius: 50%;
-  background: #f0ca78;
-  color: #171717;
+  border-radius: 8px;
+  background: linear-gradient(135deg, var(--accent), #ff4d00);
+  color: #1a1209;
   font-family: sans-serif;
   font-size: 13px;
   line-height: 1;
+  box-shadow: 0 4px 14px rgba(255, 106, 0, 0.35);
 }
 
 .moviehub-nav {
   display: flex;
   flex: 1;
-  gap: 24px;
-  color: #9da5aa;
-  font-size: 14px;
+  gap: 4px;
 }
 
-.moviehub-nav .is-active {
-  color: #fffaf0;
+.moviehub-nav button {
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-dim);
+  cursor: pointer;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  padding: 8px 14px;
+  transition: color 0.16s ease, background-color 0.16s ease;
+}
+
+.moviehub-nav button:hover {
+  color: var(--text);
+}
+
+.moviehub-nav button.is-active {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
   font-weight: 800;
+}
+
+.moviehub-nav button:focus-visible,
+.moviehub-search-form button:focus-visible,
+.moviehub-search-form input:focus-visible,
+.moviehub-reset:focus-visible,
+.moviehub-select select:focus-visible,
+.moviehub-card-link:focus-visible,
+.moviehub-latest-link:focus-visible,
+.moviehub-load-more button:focus-visible,
+.moviehub-feedback button:focus-visible,
+.moviehub-hero-play:focus-visible {
+  outline: 3px solid rgba(255, 106, 0, 0.5);
+  outline-offset: 2px;
 }
 
 .moviehub-search-form {
@@ -87,186 +139,376 @@
   grid-template-columns: minmax(130px, 1fr) auto auto;
   align-items: center;
   gap: 6px;
-  width: min(370px, 30vw);
+  width: min(360px, 28vw);
 }
 
 .moviehub-search-form input {
   min-width: 0;
   min-height: 38px;
-  border: 1px solid rgba(255, 255, 255, 0.13);
-  border-radius: 8px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
   outline: none;
-  background: rgba(255, 255, 255, 0.08);
-  color: #f7f4ed;
+  background: var(--surface);
+  color: var(--text);
   font: inherit;
   font-size: 13px;
-  padding: 8px 10px;
+  padding: 8px 12px;
+  transition: border-color 0.16s ease;
 }
 
 .moviehub-search-form input::placeholder {
-  color: #929da4;
+  color: var(--text-faint);
 }
 
 .moviehub-search-form input:focus {
-  border-color: #f0ca78;
-  box-shadow: 0 0 0 3px rgba(240, 202, 120, 0.18);
+  border-color: var(--accent);
 }
 
 .moviehub-search-form button {
   min-height: 38px;
   border: 0;
-  border-radius: 7px;
+  border-radius: 9px;
   background: transparent;
-  color: #bcc5c8;
+  color: var(--text-dim);
   cursor: pointer;
   font: inherit;
   font-size: 12px;
   font-weight: 700;
-  padding: 7px 9px;
+  padding: 7px 10px;
 }
 
 .moviehub-search-form button[type="submit"] {
-  background: #f0c54f;
-  color: #252018;
+  background: var(--accent);
+  color: #1a0f04;
 }
 
-.moviehub-search-form button:focus-visible {
-  outline: 3px solid rgba(240, 202, 120, 0.63);
-  outline-offset: 2px;
+.moviehub-search-form button[type="submit"]:hover {
+  background: var(--accent-strong);
 }
 
 .moviehub-home-link {
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: 8px;
-  color: #e6e9e5;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  color: var(--text-dim);
   padding: 8px 12px;
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
   text-decoration: none;
+  white-space: nowrap;
+  transition: color 0.16s ease, border-color 0.16s ease;
 }
 
-.moviehub-home-link:hover,
-.moviehub-home-link:focus-visible {
-  border-color: #f0ca78;
-  outline: none;
+.moviehub-home-link:hover {
+  border-color: var(--accent);
+  color: var(--text);
 }
 
-.moviehub-filter-stage {
+/* ---------- 头条推荐 ---------- */
+
+.moviehub-hero {
+  position: relative;
+  overflow: hidden;
+  background: var(--bg-soft);
+}
+
+.moviehub-hero-backdrop {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: linear-gradient(140deg, #1a2130, #0b0e13 70%);
+}
+
+.moviehub-hero-backdrop img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: blur(26px) brightness(0.5) saturate(1.15);
+  transform: scale(1.15);
+}
+
+.moviehub-hero-scrim {
+  position: absolute;
+  inset: 0;
   background:
-    linear-gradient(125deg, rgba(23, 28, 33, 0.97), rgba(37, 42, 44, 0.97)),
-    #1c2023;
-  color: #eff1ee;
+    linear-gradient(90deg, rgba(11, 14, 19, 0.92) 8%, rgba(11, 14, 19, 0.55) 52%, rgba(11, 14, 19, 0.35) 100%),
+    linear-gradient(to top, rgba(11, 14, 19, 0.9), transparent 42%);
 }
 
-.moviehub-filter-inner {
-  padding: 28px 0 30px;
+.moviehub-hero-inner {
+  position: relative;
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr);
+  align-items: center;
+  gap: 36px;
+  padding: 46px 0 50px;
 }
 
-.moviehub-filter-heading {
-  display: flex;
-  align-items: end;
-  justify-content: space-between;
-  gap: 18px;
-  margin-bottom: 20px;
+.moviehub-hero-poster {
+  position: relative;
+  width: 210px;
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--surface-2);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
 }
 
-.moviehub-filter-heading p {
-  margin: 0;
-  color: #d7ae5b;
-  font-family: "IBM Plex Mono", "Cascadia Mono", monospace;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.13em;
-  text-transform: uppercase;
+.moviehub-hero-poster img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
-.moviehub-filter-heading h1 {
-  margin: 5px 0 0;
-  color: #fffdf6;
-  font-family: "Noto Serif SC", "Source Han Serif SC", serif;
-  font-size: clamp(25px, 3vw, 34px);
+.moviehub-hero-poster-fallback {
+  display: grid;
+  height: 100%;
+  place-items: center;
+  background: linear-gradient(145deg, #2a3648, #131a24 75%);
+  color: var(--accent-strong);
+  font-family: var(--font-display);
+  font-size: 96px;
   font-weight: 900;
 }
 
-.moviehub-filter-groups {
-  border-top: 1px solid rgba(255, 255, 255, 0.09);
-  padding-top: 12px;
+.moviehub-hero-body {
+  min-width: 0;
 }
 
-.moviehub-filter-row {
-  display: grid;
-  grid-template-columns: 76px minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 10px 16px;
-  min-height: 43px;
-  padding: 7px 0;
+.moviehub-hero-kicker {
+  display: inline-block;
+  margin: 0 0 12px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 5px 12px;
 }
 
-.moviehub-filter-label {
-  color: #aeb7ba;
+.moviehub-hero-body h1 {
+  overflow: hidden;
+  margin: 0;
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: clamp(30px, 4.2vw, 48px);
+  font-weight: 900;
+  line-height: 1.15;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.moviehub-hero-meta {
+  margin: 14px 0 0;
+  color: var(--text-dim);
   font-size: 14px;
-  line-height: 32px;
 }
 
-.moviehub-filter-options {
+.moviehub-hero-remark {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 10px 0 0;
+  color: #c3cbd4;
+  font-size: 14px;
+  line-height: 1.65;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  max-width: 720px;
+}
+
+.moviehub-hero-actions {
+  margin-top: 24px;
+}
+
+.moviehub-hero-play {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, var(--accent), #ff4d00);
+  color: #1a0f04;
+  font-size: 15px;
+  font-weight: 800;
+  padding: 10px 26px;
+  text-decoration: none;
+  box-shadow: 0 10px 26px rgba(255, 106, 0, 0.35);
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.moviehub-hero-play:hover {
+  box-shadow: 0 14px 32px rgba(255, 106, 0, 0.5);
+  transform: translateY(-2px);
+}
+
+.moviehub-hero-unavailable {
+  display: inline-block;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--text-dim);
+  font-size: 14px;
+  padding: 10px 20px;
+}
+
+/* ---------- 最近更新 ---------- */
+
+.moviehub-latest {
+  padding-top: 26px;
+}
+
+.moviehub-section-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.moviehub-section-head h2 {
+  margin: 0;
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: 21px;
+  font-weight: 900;
+}
+
+.moviehub-section-head span {
+  color: var(--text-faint);
+  font-size: 13px;
+}
+
+.moviehub-latest-track {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 132px;
+  gap: 16px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: thin;
+  scrollbar-color: var(--surface-2) transparent;
+  padding-bottom: 8px;
+}
+
+.moviehub-latest-card {
+  scroll-snap-align: start;
+  min-width: 0;
+}
+
+.moviehub-latest-link,
+.moviehub-latest-static {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+}
+
+.moviehub-latest-card .moviehub-poster {
+  border-radius: 10px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
+}
+
+.moviehub-latest-card h3 {
+  overflow: hidden;
+  margin: 9px 0 0;
+  color: var(--text-dim);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.moviehub-latest-link:hover h3 {
+  color: var(--accent-strong);
+}
+
+/* ---------- 紧凑筛选 ---------- */
+
+.moviehub-filterbar {
+  position: sticky;
+  top: 64px;
+  z-index: 30;
+  border-bottom: 1px solid var(--border);
+  background: rgba(16, 20, 27, 0.94);
+  backdrop-filter: blur(12px);
+}
+
+.moviehub-filterbar-inner {
   display: flex;
   flex-wrap: wrap;
-  gap: 7px;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 12px 0;
 }
 
-.moviehub-filter {
-  min-height: 32px;
-  border: 0;
-  border-radius: 17px;
-  background: transparent;
-  color: #d8dce0;
+.moviehub-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.moviehub-select span {
+  color: var(--text-faint);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.moviehub-select select {
+  appearance: none;
+  min-height: 34px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background:
+    url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%239aa4b2' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+      no-repeat right 10px center,
+    var(--surface-2);
+  color: var(--text);
   cursor: pointer;
   font: inherit;
-  font-size: 14px;
-  padding: 6px 12px;
-  transition: background-color 0.18s ease, color 0.18s ease, transform 0.18s ease;
+  font-size: 13px;
+  padding: 6px 30px 6px 12px;
+  transition: border-color 0.16s ease;
 }
 
-.moviehub-filter:hover {
-  color: #fff;
-  transform: translateY(-1px);
+.moviehub-select select:hover {
+  border-color: rgba(255, 255, 255, 0.2);
 }
 
-.moviehub-filter:focus-visible,
-.moviehub-reset:focus-visible,
-.moviehub-card footer button:focus-visible,
-.moviehub-load-more button:focus-visible,
-.moviehub-partial button:focus-visible,
-.moviehub-feedback button:focus-visible {
-  outline: 3px solid rgba(240, 202, 120, 0.63);
-  outline-offset: 2px;
+.moviehub-select select:focus {
+  border-color: var(--accent);
 }
 
-.moviehub-filter.is-active {
-  background: #f0c54f;
-  color: #21201c;
-  font-weight: 800;
+.moviehub-select option {
+  background: var(--surface-2);
+  color: var(--text);
 }
 
 .moviehub-reset {
-  min-height: 32px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 8px;
+  min-height: 34px;
+  margin-left: auto;
+  border: 1px solid var(--border);
+  border-radius: 9px;
   background: transparent;
-  color: #c5cbd0;
+  color: var(--text-dim);
   cursor: pointer;
   font: inherit;
-  font-size: 12px;
-  padding: 6px 10px;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 6px 14px;
+  transition: color 0.16s ease, border-color 0.16s ease;
 }
 
 .moviehub-reset:hover {
-  border-color: #d9b269;
-  color: #f2d494;
+  border-color: var(--accent);
+  color: var(--accent-strong);
 }
 
+/* ---------- 内容区 ---------- */
+
 .moviehub-content {
-  padding: 30px 0 56px;
+  padding: 28px 0 60px;
 }
 
 .moviehub-content-head {
@@ -279,8 +521,8 @@
 
 .moviehub-content-kicker {
   margin: 0;
-  color: #9a7b43;
-  font-family: "IBM Plex Mono", "Cascadia Mono", monospace;
+  color: var(--accent-strong);
+  font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.11em;
@@ -289,73 +531,76 @@
 
 .moviehub-content-head h2 {
   margin: 5px 0 0;
-  color: #22282d;
-  font-family: "Noto Serif SC", "Source Han Serif SC", serif;
+  color: var(--text);
+  font-family: var(--font-display);
   font-size: 26px;
   font-weight: 900;
 }
 
 .moviehub-status-note {
   margin: 0;
-  border-left: 3px solid #d9ad59;
-  color: #8a6a31;
+  border-left: 3px solid var(--accent);
+  color: var(--text-dim);
   font-size: 13px;
   padding-left: 10px;
 }
 
-.moviehub-partial,
 .moviehub-feedback {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
   margin-bottom: 20px;
-  border: 1px solid #f0d6a3;
+  border: 1px solid rgba(255, 106, 0, 0.3);
   border-radius: 12px;
-  background: #fff8e8;
-  color: #75551e;
+  background: var(--accent-soft);
+  color: #ffd9b8;
   padding: 14px 16px;
 }
 
-.moviehub-partial p,
 .moviehub-feedback p {
   margin: 0;
   font-size: 14px;
 }
 
-.moviehub-partial button,
 .moviehub-feedback button,
 .moviehub-load-more button {
-  min-height: 40px;
-  border: 1px solid #d3aa62;
-  border-radius: 8px;
-  background: #fff;
-  color: #73521a;
+  min-height: 38px;
+  border: 1px solid rgba(255, 138, 61, 0.5);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--accent-strong);
   cursor: pointer;
   font: inherit;
   font-size: 13px;
-  font-weight: 800;
-  padding: 8px 14px;
+  font-weight: 700;
+  padding: 8px 16px;
+  transition: background-color 0.16s ease;
+}
+
+.moviehub-feedback button:hover,
+.moviehub-load-more button:hover {
+  background: var(--accent-soft);
 }
 
 .moviehub-feedback.is-error {
-  border-color: #edb6aa;
-  background: #fff4f1;
-  color: #a54b3c;
+  border-color: #b5503f;
+  background: rgba(181, 80, 63, 0.14);
+  color: #ffc4b8;
 }
 
 .moviehub-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(178px, 1fr));
-  gap: 22px 18px;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 22px 16px;
 }
 
 .moviehub-card {
   min-width: 0;
   overflow: hidden;
-  border-radius: 8px;
-  background: #fff;
-  box-shadow: 0 4px 14px rgba(30, 39, 46, 0.08);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
   transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
 
@@ -372,12 +617,12 @@
 
 .moviehub-card-link:focus-visible {
   display: block;
-  outline: 4px solid rgba(213, 174, 102, 0.65);
-  outline-offset: -4px;
+  outline: 3px solid rgba(255, 106, 0, 0.6);
+  outline-offset: -3px;
 }
 
 .moviehub-card:hover {
-  box-shadow: 0 14px 28px rgba(30, 39, 46, 0.15);
+  box-shadow: 0 16px 34px rgba(0, 0, 0, 0.5);
   transform: translateY(-4px);
 }
 
@@ -385,14 +630,14 @@
   position: relative;
   overflow: hidden;
   aspect-ratio: 2 / 3;
-  background: #27313a;
+  background: var(--surface-2);
 }
 
 .moviehub-poster::after {
   position: absolute;
   inset: 0;
   content: "";
-  background: linear-gradient(to top, rgba(9, 14, 19, 0.34), transparent 42%);
+  background: linear-gradient(to top, rgba(8, 11, 16, 0.34), transparent 42%);
   pointer-events: none;
 }
 
@@ -405,33 +650,33 @@
 }
 
 .moviehub-card:hover .moviehub-poster img {
-  transform: scale(1.045);
+  transform: scale(1.05);
 }
 
 .moviehub-poster.is-fallback {
   display: grid;
   align-content: space-between;
   background:
-    radial-gradient(circle at 24% 18%, rgba(241, 195, 99, 0.64), transparent 31%),
-    linear-gradient(145deg, #384a58, #1c252d 75%);
-  color: #fff8e6;
-  padding: 16px;
+    radial-gradient(circle at 24% 18%, rgba(255, 106, 0, 0.55), transparent 31%),
+    linear-gradient(145deg, #2a3648, #131a24 75%);
+  color: #ffe8d2;
+  padding: 14px;
 }
 
 .moviehub-poster.is-fallback span {
-  font-family: "Noto Serif SC", "Source Han Serif SC", serif;
-  font-size: 48px;
+  font-family: var(--font-display);
+  font-size: 40px;
   font-weight: 900;
 }
 
 .moviehub-poster.is-fallback small {
-  color: #f1cc81;
-  font-family: "IBM Plex Mono", "Cascadia Mono", monospace;
-  font-size: 11px;
+  color: var(--accent-strong);
+  font-family: var(--font-mono);
+  font-size: 10px;
 }
 
 .moviehub-card-body {
-  min-height: 132px;
+  min-height: 128px;
   padding: 12px 13px 13px;
 }
 
@@ -439,8 +684,8 @@
   display: flex;
   justify-content: space-between;
   gap: 8px;
-  color: #9d7741;
-  font-family: "IBM Plex Mono", "Cascadia Mono", monospace;
+  color: var(--accent-strong);
+  font-family: var(--font-mono);
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.04em;
@@ -449,7 +694,7 @@
 .moviehub-card h3 {
   overflow: hidden;
   margin: 8px 0 0;
-  color: #252b30;
+  color: var(--text);
   font-size: 15px;
   line-height: 1.35;
   text-overflow: ellipsis;
@@ -459,7 +704,7 @@
 .moviehub-card-body > p {
   overflow: hidden;
   margin: 5px 0 0;
-  color: #829099;
+  color: var(--text-faint);
   font-size: 12px;
   line-height: 1.4;
   text-overflow: ellipsis;
@@ -472,7 +717,7 @@
   justify-content: space-between;
   gap: 8px;
   margin-top: 12px;
-  color: #9aa5ac;
+  color: var(--text-faint);
   font-size: 11px;
 }
 
@@ -485,15 +730,15 @@
 .moviehub-card-action {
   flex: none;
   border-radius: 6px;
-  background: #f0c54f;
-  color: #252018;
+  background: var(--accent);
+  color: #1a0f04;
   font-size: 12px;
   font-weight: 800;
   padding: 6px 9px;
 }
 
 .moviehub-unavailable {
-  color: #aa6e60;
+  color: #b98a77;
   font-size: 11px;
   font-weight: 700;
 }
@@ -504,9 +749,9 @@
 
 .moviehub-skeleton {
   display: block;
-  aspect-ratio: 2 / 3.8;
-  border-radius: 8px;
-  background: linear-gradient(90deg, #e9ecee 20%, #f5f6f7 42%, #e9ecee 64%);
+  aspect-ratio: 2 / 3;
+  border-radius: 12px;
+  background: linear-gradient(90deg, var(--surface) 20%, var(--surface-2) 42%, var(--surface) 64%);
   background-size: 220% 100%;
   animation: moviehub-loading 1.4s ease-in-out infinite;
 }
@@ -515,6 +760,11 @@
   display: grid;
   justify-content: center;
   margin-top: 34px;
+}
+
+.moviehub-load-more button {
+  min-height: 44px;
+  min-width: 180px;
 }
 
 .moviehub-load-more button:disabled {
@@ -528,16 +778,24 @@
   }
 }
 
-@media (max-width: 800px) {
+@media (max-width: 1100px) {
+  .moviehub-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
   .moviehub-masthead-inner,
-  .moviehub-filter-inner,
-  .moviehub-content {
+  .moviehub-filterbar-inner,
+  .moviehub-content,
+  .moviehub-hero-inner,
+  .moviehub-latest {
     width: min(100% - 28px, 1260px);
   }
 
   .moviehub-masthead-inner {
-    gap: 14px;
-    min-height: 62px;
+    gap: 12px;
+    min-height: 60px;
   }
 
   .moviehub-brand {
@@ -545,70 +803,106 @@
   }
 
   .moviehub-nav {
-    display: none;
+    gap: 2px;
+  }
+
+  .moviehub-nav button {
+    padding: 7px 10px;
+    font-size: 14px;
   }
 
   .moviehub-home-link {
-    margin-left: auto;
+    display: none;
   }
 
   .moviehub-search-form {
-    width: min(360px, 48vw);
+    width: min(320px, 42vw);
+  }
+
+  .moviehub-filterbar {
+    top: 60px;
+  }
+
+  .moviehub-hero-inner {
+    grid-template-columns: 170px minmax(0, 1fr);
+    gap: 24px;
+    padding: 34px 0 36px;
+  }
+
+  .moviehub-hero-poster {
+    width: 170px;
+  }
+
+  .moviehub-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 18px 12px;
+  }
+}
+
+@media (max-width: 640px) {
+  .moviehub-masthead-inner {
+    flex-wrap: wrap;
+    padding: 8px 0;
+    row-gap: 8px;
+  }
+
+  .moviehub-brand {
+    margin-right: auto;
   }
 
   .moviehub-search-form {
-    width: min(360px, 48vw);
+    order: 3;
+    width: 100%;
   }
 
-  .moviehub-filter-inner {
-    padding: 22px 0;
+  .moviehub-nav {
+    order: 4;
+    flex: none;
+    width: 100%;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    scrollbar-width: none;
   }
 
-  .moviehub-filter-row {
-    grid-template-columns: 70px minmax(0, 1fr);
+  .moviehub-nav::-webkit-scrollbar {
+    display: none;
   }
 
-  .moviehub-reset {
-    grid-column: 2;
-    justify-self: start;
+  .moviehub-nav button {
+    flex: none;
+  }
+
+  .moviehub-hero-inner {
+    grid-template-columns: 1fr;
+    padding: 26px 0 28px;
+  }
+
+  .moviehub-hero-poster {
+    display: none;
+  }
+
+  .moviehub-hero-body h1 {
+    white-space: normal;
+    font-size: clamp(26px, 7vw, 34px);
+  }
+
+  .moviehub-filterbar {
+    top: 0;
+    position: static;
+  }
+
+  .moviehub-latest-track {
+    grid-auto-columns: 108px;
+    gap: 12px;
   }
 
   .moviehub-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 14px 10px;
   }
-}
 
-@media (max-width: 520px) {
-  .moviehub-filter-heading h1 {
-    font-size: 24px;
-  }
-
-  .moviehub-filter-row {
-    grid-template-columns: 1fr;
-    gap: 4px;
-  }
-
-  .moviehub-filter-label {
-    line-height: 1.3;
-  }
-
-  .moviehub-reset {
-    grid-column: auto;
-  }
-
-  .moviehub-search-form {
-    grid-template-columns: minmax(0, 1fr) auto;
-    order: 3;
-    width: 100%;
-  }
-
-  .moviehub-search-form button[aria-label="清除搜索"] {
-    display: none;
-  }
-
-  .moviehub-content {
-    padding-top: 23px;
+  .moviehub-card-body {
+    padding: 10px 10px 11px;
   }
 
   .moviehub-content-head {
@@ -621,13 +915,19 @@
     font-size: 22px;
   }
 
+  .moviehub-feedback {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
+@media (max-width: 440px) {
   .moviehub-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .moviehub-partial,
-  .moviehub-feedback {
-    align-items: flex-start;
+  .moviehub-card-topline {
     flex-direction: column;
+    gap: 2px;
   }
 }

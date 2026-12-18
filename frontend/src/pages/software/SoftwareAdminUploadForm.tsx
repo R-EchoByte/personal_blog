@@ -1,128 +1,31 @@
-import type { ToolCategory } from "./types";
-import { initialUploadForm, type UploadFormState } from "./softwareAdminWorkspaceModel";
+import { useState } from "react";
+import { SoftwareResourceFields } from "./SoftwareResourceFields";
+import { initialUploadForm, resourceToUploadForm, type UploadFormState } from "./softwareAdminWorkspaceModel";
+import type { PublishedResource } from "./types";
 
 type Props = {
-  uploadForm: UploadFormState;
-  uploadBusy: boolean;
+  uploadForm: UploadFormState; uploadBusy: boolean; publishedResources: PublishedResource[];
   onChange: (nextValue: UploadFormState) => void;
   onUpload: (payload: UploadFormState) => Promise<boolean>;
 };
-
-export function SoftwareAdminUploadForm({
-  uploadForm,
-  uploadBusy,
-  onChange,
-  onUpload,
-}: Props) {
-  const patchForm = (patch: Partial<UploadFormState>) => {
-    onChange({ ...uploadForm, ...patch });
-  };
-
-  return (
-    <form
-      className="software-form"
-      onSubmit={async (event) => {
-        event.preventDefault();
-        const uploaded = await onUpload(uploadForm);
-        if (uploaded) {
-          onChange(initialUploadForm);
-        }
-      }}
-    >
-      <div className="software-form-head">
-        <h3>上传本地资源</h3>
-        <p>脚本会自动生成根路径直链，工具包走下载路径。上传成功后会直接出现在右侧资源列表。</p>
-      </div>
-      <div className="software-form-grid">
-        <label>
-          <span>资源类型</span>
-          <select
-            value={uploadForm.kind}
-            onChange={(event) =>
-              patchForm({ kind: event.target.value as "script" | "tool" })
-            }
-          >
-            <option value="script">脚本</option>
-            <option value="tool">工具包</option>
-          </select>
-        </label>
-        <label>
-          <span>分类</span>
-          <select
-            value={uploadForm.category}
-            onChange={(event) =>
-              patchForm({
-                category: event.target.value as Exclude<ToolCategory, "全部">,
-              })
-            }
-          >
-            <option value="系统">系统</option>
-            <option value="开发">开发</option>
-            <option value="运维">运维</option>
-            <option value="网络">网络</option>
-            <option value="效率">效率</option>
-          </select>
-        </label>
-        <label className="is-full">
-          <span>资源名称</span>
-          <input
-            type="text"
-            value={uploadForm.name}
-            onChange={(event) => patchForm({ name: event.target.value })}
-            required
-          />
-        </label>
-        <label className="is-full">
-          <span>摘要</span>
-          <input
-            type="text"
-            value={uploadForm.summary}
-            onChange={(event) => patchForm({ summary: event.target.value })}
-            required
-          />
-        </label>
-        <label>
-          <span>平台</span>
-          <input
-            type="text"
-            value={uploadForm.platforms}
-            onChange={(event) => patchForm({ platforms: event.target.value })}
-            placeholder="Linux,Windows"
-          />
-        </label>
-        <label>
-          <span>标签</span>
-          <input
-            type="text"
-            value={uploadForm.tags}
-            onChange={(event) => patchForm({ tags: event.target.value })}
-            placeholder="部署,wget"
-          />
-        </label>
-        <label className="is-full">
-          <span>说明</span>
-          <textarea
-            value={uploadForm.note}
-            onChange={(event) => patchForm({ note: event.target.value })}
-            rows={3}
-          />
-        </label>
-        <label className="is-full">
-          <span>本地文件</span>
-          <input
-            type="file"
-            onChange={(event) =>
-              patchForm({ file: event.target.files?.[0] ?? null })
-            }
-            required
-          />
-        </label>
-      </div>
-      <div className="software-form-actions">
-        <button type="submit" className="software-primary-btn" disabled={uploadBusy}>
-          {uploadBusy ? "上传中..." : "发布资源"}
-        </button>
-      </div>
-    </form>
-  );
+export function SoftwareAdminUploadForm({ uploadForm, uploadBusy, publishedResources, onChange, onUpload }: Props) {
+  const [fileInputKey, setFileInputKey] = useState(0);
+  const groups = [...new Map(publishedResources.map(item => [item.software_id || item.id, item])).values()];
+  return <form className="software-form" onSubmit={async event => {
+    event.preventDefault();
+    if (await onUpload(uploadForm)) { onChange(initialUploadForm); setFileInputKey(value => value + 1); }
+  }}>
+    <div className="software-form-head"><h3>发布软件与安装包</h3><p>新建软件，或为已有软件添加另一个版本、系统或架构的安装包。文件校验值会自动生成。</p></div>
+    <div className="software-form-grid">
+      <label className="is-full"><span>发布到</span><select value={uploadForm.software_id} onChange={event => {
+        const item = groups.find(resource => (resource.software_id || resource.id) === event.target.value);
+        onChange(item ? { ...resourceToUploadForm(item), version: "", architecture: "", changelog: "", file: null } : initialUploadForm);
+      }}><option value="">新建软件</option>{groups.map(item => <option value={item.software_id || item.id} key={item.software_id || item.id}>为 {item.name} 添加版本 / 安装包</option>)}</select></label>
+      <label><span>文件类型</span><select value={uploadForm.kind} onChange={event => onChange({ ...uploadForm, kind: event.target.value as "script" | "tool" })}><option value="script">脚本（.sh）</option><option value="tool">软件安装包</option></select></label>
+    </div>
+    {uploadForm.software_id ? <p>当前为已有软件添加安装包；软件资料沿用原设置，需要修改时请使用右侧的“编辑资料”。</p> : null}
+    <SoftwareResourceFields value={uploadForm} onChange={onChange} appLocked={Boolean(uploadForm.software_id)} />
+    <div className="software-form-grid"><label className="is-full"><span>本地文件（不同版本请使用不同文件名）</span><input key={`${uploadForm.software_id}:${fileInputKey}`} type="file" required onChange={event => onChange({ ...uploadForm, file: event.target.files?.[0] ?? null })} /></label></div>
+    <div className="software-form-actions"><button type="submit" className="software-primary-btn" disabled={uploadBusy}>{uploadBusy ? "上传中…" : "发布到商店"}</button></div>
+  </form>;
 }

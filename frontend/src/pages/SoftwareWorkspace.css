@@ -472,3 +472,7 @@
     padding-right: 4px;
   }
 }
+
+.software-featured-toggle { display: flex !important; flex-direction: row; align-items: center; gap: 10px; }
+.software-featured-toggle input { width: auto; }
+.software-resource-editor { margin-top: 20px; padding-top: 20px; border-top: 1px solid #dce2eb; }

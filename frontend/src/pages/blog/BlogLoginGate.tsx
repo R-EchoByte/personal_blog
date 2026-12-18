@@ -61,7 +61,9 @@ export function BlogLoginGate({ children }: Props) {
             gate.clearFeedback();
             gate.setLoginPassword(value);
           }}
-          onSubmit={gate.handleLogin}
+          onSubmit={async (username, password) => {
+            await gate.handleLogin(username, password);
+          }}
         />
       ) : null}
     </>

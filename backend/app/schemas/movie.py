@@ -85,3 +85,9 @@ class MovieDetail(BaseModel):
     remark: str = ""
     hits: int | None = None
     play_sources: list[PlaySource] = Field(default_factory=list)
+
+
+class MoviePlaybackSample(BaseModel):
+    duration: float
+    segment_duration: float
+    segment_url: str

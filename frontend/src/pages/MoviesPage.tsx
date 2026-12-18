@@ -10,7 +10,7 @@ import { Link } from "react-router-dom";
 import { apiGet, resolveApiUrl } from "../services/api";
 import "./MoviesPage.css";
 
-type SourceKey = "all" | "bfzy" | "360" | "lzi";
+type SourceKey = "all" | "bfzy" | "360" | "hongniu" | "haohua" | "iqiyi" | "qilin" | "lzi";
 type SortMode = "updated_desc" | "hot";
 type TimeRange = "all" | "24h" | "7d" | "30d";
 
@@ -62,27 +62,41 @@ type PendingPage = {
   sourceStatuses: MovieSourceStatus[];
 };
 
-type FilterButtonProps = {
-  active: boolean;
-  label: string;
-  onClick: () => void;
-};
-
 type MoviePosterProps = {
   item: MovieCatalogItem;
 };
 
+type FilterSelectProps = {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  options: { value: string; label: string }[];
+};
+
 const SOURCES: { key: SourceKey; label: string }[] = [
-  { key: "all", label: "全部可播放来源" },
+  { key: "all", label: "全部来源" },
   { key: "bfzy", label: "暴风" },
   { key: "360", label: "360" },
+  { key: "hongniu", label: "红牛" },
+  { key: "haohua", label: "豪华" },
+  { key: "iqiyi", label: "爱奇艺资源" },
+  { key: "qilin", label: "麒麟" },
 ];
 
 const TIME_RANGES: { value: TimeRange; label: string }[] = [
-  { value: "all", label: "全部" },
+  { value: "all", label: "全部时间" },
   { value: "24h", label: "近 24 小时" },
   { value: "7d", label: "近 7 天" },
   { value: "30d", label: "近 30 天" },
+];
+
+// 主分类导航，value 与后端 CONTENT_KIND_RULES 一一对应。
+const NAV_KINDS: { value: string; label: string }[] = [
+  { value: "", label: "全部" },
+  { value: "movie", label: "电影" },
+  { value: "series", label: "电视剧" },
+  { value: "anime", label: "动漫" },
+  { value: "variety", label: "综艺" },
 ];
 
 function buildCatalogPath(
@@ -115,16 +129,27 @@ function movieHref(movie: MovieCatalogItem): string {
   })}`;
 }
 
-function FilterButton({ active, label, onClick }: FilterButtonProps) {
+function mergeCatalogItems(current: MovieCatalogItem[], incoming: MovieCatalogItem[]): MovieCatalogItem[] {
+  const merged = new Map(current.map((item) => [`${item.source_site}:${item.movie_id}`, item]));
+  for (const item of incoming) merged.set(`${item.source_site}:${item.movie_id}`, item);
+  return [...merged.values()];
+}
+
+function FilterSelect({ label, value, onChange, options }: FilterSelectProps) {
   return (
-    <button
-      type="button"
-      className={active ? "moviehub-filter is-active" : "moviehub-filter"}
-      aria-pressed={active}
-      onClick={onClick}
-    >
-      {label}
-    </button>
+    <label className="moviehub-select">
+      <span>{label}</span>
+      <select
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      >
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 
@@ -168,17 +193,118 @@ function MovieCardBody({ item }: MoviePosterProps) {
           <span>{item.type_name}</span>
         </div>
         <h3 title={item.name}>{item.name}</h3>
-        <p>{item.remark || "更新信息待同步"}</p>
+        <p>{item.remark || "暂无简介"}</p>
         <footer>
           <span>{item.updated_at || "更新时间未知"}</span>
           {item.detail_available ? (
-            <span className="moviehub-card-action">点击选集</span>
+            <span className="moviehub-card-action">立即播放</span>
           ) : (
-            <span className="moviehub-unavailable">该来源暂不支持播放</span>
+            <span className="moviehub-unavailable">暂不支持播放</span>
           )}
         </footer>
       </div>
     </>
+  );
+}
+
+function Hero({ item }: { item: MovieCatalogItem }) {
+  const [coverFailed, setCoverFailed] = useState(!item.cover);
+
+  useEffect(() => {
+    setCoverFailed(!item.cover);
+  }, [item.cover]);
+
+  const coverUrl =
+    item.cover && !coverFailed
+      ? resolveApiUrl(`/api/v1/movies/cover?u=${encodeURIComponent(item.cover)}`)
+      : "";
+
+  return (
+    <section className="moviehub-hero" aria-label="最新更新推荐">
+      <div className="moviehub-hero-backdrop">
+        {coverUrl ? (
+          <img
+            src={coverUrl}
+            alt=""
+            aria-hidden="true"
+            loading="eager"
+            onError={() => setCoverFailed(true)}
+          />
+        ) : null}
+        <div className="moviehub-hero-scrim" />
+      </div>
+      <div className="moviehub-hero-inner">
+        <div className="moviehub-hero-poster">
+          {coverUrl ? (
+            <img
+              src={coverUrl}
+              alt={`${item.name} 海报`}
+              loading="eager"
+              onError={() => setCoverFailed(true)}
+            />
+          ) : (
+            <span className="moviehub-hero-poster-fallback">
+              {item.name.slice(0, 1)}
+            </span>
+          )}
+        </div>
+        <div className="moviehub-hero-body">
+          <p className="moviehub-hero-kicker">最新更新</p>
+          <h1>{item.name}</h1>
+          <p className="moviehub-hero-meta">
+            {[item.type_name, item.source_name, item.updated_at]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
+          <p className="moviehub-hero-remark">{item.remark || "暂无简介"}</p>
+          <div className="moviehub-hero-actions">
+            {item.detail_available ? (
+              <Link className="moviehub-hero-play" to={movieHref(item)}>
+                <span aria-hidden="true">▶</span>
+                立即播放
+              </Link>
+            ) : (
+              <span className="moviehub-hero-unavailable">该来源暂不支持播放</span>
+            )}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function LatestRail({ items }: { items: MovieCatalogItem[] }) {
+  return (
+    <section className="moviehub-latest" aria-label="最近更新">
+      <header className="moviehub-section-head">
+        <h2>最近更新</h2>
+        <span>{items.length} 部</span>
+      </header>
+      <div className="moviehub-latest-track">
+        {items.map((movie) => (
+          <article
+            key={`${movie.source_site}:${movie.movie_id}`}
+            className="moviehub-latest-card"
+          >
+            {movie.detail_available ? (
+              <Link
+                className="moviehub-latest-link"
+                to={movieHref(movie)}
+                aria-label={`播放 ${movie.name}`}
+              >
+                <MoviePoster item={movie} />
+                <h3 title={movie.name}>{movie.name}</h3>
+              </Link>
+            ) : (
+              <div className="moviehub-latest-static">
+                <MoviePoster item={movie} />
+                <h3 title={movie.name}>{movie.name}</h3>
+              </div>
+            )}
+          </article>
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -196,7 +322,6 @@ export default function MoviesPage() {
   const [hasMore, setHasMore] = useState(false);
   const [partial, setPartial] = useState(false);
   const [contentKinds, setContentKinds] = useState<MovieFacet[]>([]);
-  const [sourceStatuses, setSourceStatuses] = useState<MovieSourceStatus[]>([]);
   const [categories, setCategories] = useState<MovieFacet[]>([]);
   const [years, setYears] = useState<number[]>([]);
   const [hotStatus, setHotStatus] = useState<MovieCatalogPage["hot_status"]>("");
@@ -227,11 +352,10 @@ export default function MoviesPage() {
   const moreRequestRef = useRef(0);
 
   const displayedItems = useMemo(
-    () => (pendingPage ? [...items, ...pendingPage.items] : items),
+    () => (pendingPage ? mergeCatalogItems(items, pendingPage.items) : items),
     [items, pendingPage],
   );
   const hotAvailable = sourceSite === "bfzy" || sourceSite === "360";
-  const failedSources = sourceStatuses.filter((status) => status.status === "failed");
 
   useEffect(() => {
     const epoch = queryEpochRef.current + 1;
@@ -251,7 +375,6 @@ export default function MoviesPage() {
     setPartial(false);
     setPendingPage(null);
     setRetryPage(null);
-    setSourceStatuses([]);
     setError("");
 
     apiGet<MovieCatalogPage>(
@@ -270,7 +393,6 @@ export default function MoviesPage() {
         setPage(data.partial ? 0 : data.page);
         setHasMore(data.has_more);
         setPartial(data.partial);
-        setSourceStatuses(data.source_statuses);
         setCategories(data.categories);
         setContentKinds(data.content_kinds);
         setYears(data.years);
@@ -319,7 +441,6 @@ export default function MoviesPage() {
         return;
       }
 
-      setSourceStatuses(data.source_statuses);
       setCategories(data.categories);
       setContentKinds(data.content_kinds);
       setYears(data.years);
@@ -336,7 +457,7 @@ export default function MoviesPage() {
         return;
       }
 
-      setItems((current) => (isRetry && targetPage === 1 ? data.items : [...current, ...data.items]));
+      setItems((current) => (isRetry && targetPage === 1 ? data.items : mergeCatalogItems(current, data.items)));
       setPage(data.page);
       setPendingPage(null);
       setRetryPage(null);
@@ -363,6 +484,16 @@ export default function MoviesPage() {
     setSort("updated_desc");
   };
 
+  const browseKind = (kind: string) => {
+    setContentKind(kind);
+    setCategory("");
+    setTimeRange("all");
+    setYear(null);
+    setSort("updated_desc");
+    setSearchInput("");
+    setQuery("");
+  };
+
   const submitSearch = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setContentKind("");
@@ -373,8 +504,7 @@ export default function MoviesPage() {
     setQuery(searchInput.trim());
   };
 
-  const clearFilters = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const resetFilters = () => {
     setContentKind("");
     setCategory("");
     setTimeRange("all");
@@ -384,18 +514,58 @@ export default function MoviesPage() {
     setQuery("");
   };
 
+  // 仅在“默认浏览”状态下展示头条与最近更新，任何筛选/搜索/分页条件都会收起为普通网格。
+  const isDefaultBrowse =
+    sourceSite === "all" &&
+    contentKind === "" &&
+    category === "" &&
+    timeRange === "all" &&
+    year === null &&
+    sort === "updated_desc" &&
+    query === "";
+  const heroItem = isDefaultBrowse && items.length > 0 ? items[0] : null;
+  const latestItems = isDefaultBrowse && items.length > 1 ? items.slice(1, 7) : [];
+  const gridItems = isDefaultBrowse
+    ? [...items.slice(7), ...(pendingPage ? pendingPage.items : [])]
+    : displayedItems;
+
+  const kindOptions = [
+    { value: "", label: "全部种类" },
+    ...contentKinds.map((kind) => ({ value: kind.value, label: kind.label })),
+  ];
+  const categoryOptions = [
+    { value: "", label: "全部分类" },
+    ...categories.map((facet) => ({ value: facet.value, label: facet.label })),
+  ];
+  const yearOptions = [
+    { value: "", label: "全部年份" },
+    ...years.map((option) => ({ value: String(option), label: `${option} 年` })),
+  ];
+  const sortOptions = [
+    { value: "updated_desc", label: "最近更新" },
+    ...(hotAvailable ? [{ value: "hot", label: "源站热度" }] : []),
+  ];
+
   return (
     <section className="moviehub-page">
       <header className="moviehub-masthead">
         <div className="moviehub-masthead-inner">
           <Link className="moviehub-brand" to="/">
-            <span className="moviehub-brand-mark">▶</span>
+            <span className="moviehub-brand-mark" aria-hidden="true">▶</span>
             <span>影视网</span>
           </Link>
-          <nav className="moviehub-nav" aria-label="影视导航">
-            <span className="is-active">片库</span>
-            <span>精确选集</span>
-            <span>服务端中转</span>
+          <nav className="moviehub-nav" aria-label="影视分类">
+            {NAV_KINDS.map((kind) => (
+              <button
+                key={kind.value}
+                type="button"
+                className={contentKind === kind.value ? "is-active" : undefined}
+                aria-current={contentKind === kind.value ? "page" : undefined}
+                onClick={() => browseKind(kind.value)}
+              >
+                {kind.label}
+              </button>
+            ))}
           </nav>
           <form className="moviehub-search-form" onSubmit={submitSearch}>
             <input
@@ -425,150 +595,79 @@ export default function MoviesPage() {
         </div>
       </header>
 
-      <section className="moviehub-filter-stage" aria-label="片库筛选">
-        <div className="moviehub-filter-inner">
-          <div className="moviehub-filter-heading">
-            <p>视频目录</p>
-            <h1>发现此刻想看的内容</h1>
-          </div>
-          <form className="moviehub-filter-groups" onSubmit={clearFilters}>
-            <div className="moviehub-filter-row">
-              <span className="moviehub-filter-label">来源</span>
-              <div className="moviehub-filter-options">
-                {SOURCES.map((source) => (
-                  <FilterButton
-                    key={source.key}
-                    active={sourceSite === source.key}
-                    label={source.label}
-                    onClick={() => selectSource(source.key)}
-                  />
-                ))}
-              </div>
-            </div>
-            {contentKinds.length > 0 ? (
-              <div className="moviehub-filter-row">
-                <span className="moviehub-filter-label">种类</span>
-                <div className="moviehub-filter-options">
-                  <FilterButton
-                    active={!contentKind}
-                    label="全部"
-                    onClick={() => setContentKind("")}
-                  />
-                  {contentKinds.map((kind) => (
-                    <FilterButton
-                      key={kind.value}
-                      active={contentKind === kind.value}
-                      label={kind.label}
-                      onClick={() => {
-                        setContentKind(kind.value);
-                        setCategory("");
-                      }}
-                    />
-                  ))}
-                </div>
-              </div>
-            ) : null}
-            <div className="moviehub-filter-row">
-              <span className="moviehub-filter-label">分类</span>
-              <div className="moviehub-filter-options">
-                <FilterButton
-                  active={!category}
-                  label="全部"
-                  onClick={() => setCategory("")}
-                />
-                {categories.map((facet) => (
-                  <FilterButton
-                    key={facet.value}
-                    active={category === facet.value}
-                    label={facet.label}
-                    onClick={() => setCategory(facet.value)}
-                  />
-                ))}
-              </div>
-            </div>
-            <div className="moviehub-filter-row">
-              <span className="moviehub-filter-label">更新时间</span>
-              <div className="moviehub-filter-options">
-                {TIME_RANGES.map((option) => (
-                  <FilterButton
-                    key={option.value}
-                    active={timeRange === option.value}
-                    label={option.label}
-                    onClick={() => setTimeRange(option.value)}
-                  />
-                ))}
-              </div>
-            </div>
-            {years.length > 0 ? (
-              <div className="moviehub-filter-row">
-                <span className="moviehub-filter-label">更新年份</span>
-                <div className="moviehub-filter-options">
-                  <FilterButton
-                    active={year === null}
-                    label="全部"
-                    onClick={() => setYear(null)}
-                  />
-                  {years.map((option) => (
-                    <FilterButton
-                      key={option}
-                      active={year === option}
-                      label={String(option)}
-                      onClick={() => setYear(option)}
-                    />
-                  ))}
-                </div>
-              </div>
-            ) : null}
-            <div className="moviehub-filter-row">
-              <span className="moviehub-filter-label">排序</span>
-              <div className="moviehub-filter-options">
-                <FilterButton
-                  active={sort === "updated_desc"}
-                  label="最近更新"
-                  onClick={() => setSort("updated_desc")}
-                />
-                {hotAvailable ? (
-                  <FilterButton
-                    active={sort === "hot"}
-                    label="源站热度"
-                    onClick={() => setSort("hot")}
-                  />
-                ) : null}
-              </div>
-              <button className="moviehub-reset" type="submit">
-                重置筛选
-              </button>
-            </div>
-          </form>
+      {heroItem ? <Hero item={heroItem} /> : null}
+
+      {latestItems.length > 0 ? <LatestRail items={latestItems} /> : null}
+
+      <section className="moviehub-filterbar" aria-label="片库筛选">
+        <div className="moviehub-filterbar-inner">
+          <FilterSelect
+            label="来源"
+            value={sourceSite}
+            onChange={(value) => selectSource(value as SourceKey)}
+            options={SOURCES.map((source) => ({ value: source.key, label: source.label }))}
+          />
+          {contentKinds.length > 0 ? (
+            <FilterSelect
+              label="种类"
+              value={contentKind}
+              onChange={(value) => {
+                setContentKind(value);
+                setCategory("");
+              }}
+              options={kindOptions}
+            />
+          ) : null}
+          <FilterSelect
+            label="分类"
+            value={category}
+            onChange={setCategory}
+            options={categoryOptions}
+          />
+          <FilterSelect
+            label="时间"
+            value={timeRange}
+            onChange={(value) => setTimeRange(value as TimeRange)}
+            options={TIME_RANGES.map((option) => ({
+              value: option.value,
+              label: option.label,
+            }))}
+          />
+          {years.length > 0 ? (
+            <FilterSelect
+              label="年份"
+              value={year === null ? "" : String(year)}
+              onChange={(value) => setYear(value === "" ? null : Number(value))}
+              options={yearOptions}
+            />
+          ) : null}
+          <FilterSelect
+            label="排序"
+            value={sort}
+            onChange={(value) => setSort(value as SortMode)}
+            options={sortOptions}
+          />
+          <button type="button" className="moviehub-reset" onClick={resetFilters}>
+            重置筛选
+          </button>
         </div>
       </section>
 
       <main className="moviehub-content">
         <header className="moviehub-content-head">
           <div>
-            <p className="moviehub-content-kicker">{sourceSite === "all" ? "多源同步目录" : "单源目录"}</p>
-            <h2>{isLoading ? "正在同步片源" : `本页显示 ${displayedItems.length} 部`}</h2>
+            <p className="moviehub-content-kicker">
+              {query ? `搜索「${query}」` : "影视片库"}
+            </p>
+            <h2>{isLoading ? "正在加载片库" : `共 ${displayedItems.length} 部`}</h2>
           </div>
           {hotStatus === "fallback" ? (
             <p className="moviehub-status-note" role="status">
-              热度数据不完整，已按更新时间排序
+              热门数据暂缺，已按最近更新排序
             </p>
           ) : null}
         </header>
 
-        {partial ? (
-          <section className="moviehub-partial" role="status" aria-live="polite">
-            <p>
-              本页片源不完整：{failedSources.map((source) => source.source_name).join("、") || "部分来源"}
-              暂时不可用。
-            </p>
-            {retryPage !== null ? (
-              <button type="button" onClick={() => void requestPage(retryPage, true)}>
-                重试本页
-              </button>
-            ) : null}
-          </section>
-        ) : null}
 
         {isLoading ? (
           <section className="moviehub-grid moviehub-skeleton-grid" aria-label="正在加载片库">
@@ -587,9 +686,9 @@ export default function MoviesPage() {
           </section>
         ) : null}
 
-        {!isLoading && !error && displayedItems.length > 0 ? (
+        {!isLoading && !error && gridItems.length > 0 ? (
           <section className="moviehub-grid" aria-label="影视目录">
-            {displayedItems.map((movie) => (
+            {gridItems.map((movie) => (
               <article key={`${movie.source_site}:${movie.movie_id}`} className="moviehub-card">
                 {movie.detail_available ? (
                   <Link
@@ -615,14 +714,14 @@ export default function MoviesPage() {
           </section>
         ) : null}
 
-        {!isLoading && !error && !partial && hasMore ? (
+        {!isLoading && !error && ((!partial && hasMore) || retryPage !== null) ? (
           <div className="moviehub-load-more">
             <button
               type="button"
               disabled={isLoadingMore}
-              onClick={() => void requestPage(page + 1, false)}
+              onClick={() => void requestPage(retryPage ?? page + 1, retryPage !== null)}
             >
-              {isLoadingMore ? "正在同步下一页…" : "加载更多"}
+              {isLoadingMore ? "正在加载…" : retryPage !== null ? "重新加载" : "加载更多"}
             </button>
           </div>
         ) : null}

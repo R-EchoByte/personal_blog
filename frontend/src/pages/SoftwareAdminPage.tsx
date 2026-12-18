@@ -99,6 +99,7 @@ export default function SoftwareAdminPage() {
         onLogin={admin.handleLogin}
         onUpload={admin.handleUpload}
         onDelete={admin.handleDelete}
+        onUpdate={admin.handleUpdateResource}
       />
     </SoftwareAdminFrame>
   );

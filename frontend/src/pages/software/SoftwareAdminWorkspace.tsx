@@ -16,6 +16,7 @@ type Props = {
   onLogin: (username: string, password: string) => Promise<boolean>;
   onUpload: (payload: UploadFormState) => Promise<boolean>;
   onDelete: (resourceId: string) => Promise<boolean>;
+  onUpdate: (resourceId: string, value: UploadFormState) => Promise<boolean>;
 };
 
 export function SoftwareAdminWorkspace({
@@ -28,6 +29,7 @@ export function SoftwareAdminWorkspace({
   onLogin,
   onUpload,
   onDelete,
+  onUpdate,
 }: Props) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -47,6 +49,7 @@ export function SoftwareAdminWorkspace({
           <SoftwareAdminUploadForm
             uploadForm={uploadForm}
             uploadBusy={uploadBusy}
+            publishedResources={publishedResources}
             onChange={setUploadForm}
             onUpload={onUpload}
           />
@@ -110,6 +113,7 @@ export function SoftwareAdminWorkspace({
         actionBusy={actionBusy}
         publishedResources={publishedResources}
         onDelete={onDelete}
+        onUpdate={onUpdate}
       />
     </section>
   );

@@ -1,14 +1,18 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
 import { resolveApiUrl } from "../../services/api";
 import { useTimedMessage } from "./accountUtils";
 import type { AdminProfile, PublishedResource } from "./types";
+import { SoftwareResourceEditor } from "./SoftwareResourceEditor";
+import type { UploadFormState } from "./softwareAdminWorkspaceModel";
+import { Link } from "react-router-dom";
 
 type Props = {
   adminProfile: AdminProfile | null;
   actionBusy: boolean;
   publishedResources: PublishedResource[];
   onDelete: (resourceId: string) => Promise<boolean>;
+  onUpdate: (resourceId: string, value: UploadFormState) => Promise<boolean>;
 };
 
 export function SoftwarePublishedResourcesPanel({
@@ -16,8 +20,10 @@ export function SoftwarePublishedResourcesPanel({
   actionBusy,
   publishedResources,
   onDelete,
+  onUpdate,
 }: Props) {
   const { message, showMessage } = useTimedMessage(1800);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const scriptCount = useMemo(
     () => publishedResources.filter((item) => item.kind === "script").length,
     [publishedResources],
@@ -89,6 +95,8 @@ export function SoftwarePublishedResourcesPanel({
                 </label>
               ) : null}
               <div className="software-card-actions">
+                <Link className="software-muted-btn" to={`/software/uploaded-${item.software_id || item.id}`}>查看商店页</Link>
+                <button type="button" className="software-muted-btn" disabled={actionBusy} onClick={() => setEditingId(editingId === item.id ? null : item.id)}>编辑资料</button>
                 <a
                   className="software-select-btn"
                   href={resolveApiUrl(item.download_url)}
@@ -129,6 +137,7 @@ export function SoftwarePublishedResourcesPanel({
                   </button>
                 ) : null}
               </div>
+              {editingId === item.id ? <SoftwareResourceEditor key={item.id} item={item} busy={actionBusy} onSave={onUpdate} onCancel={() => setEditingId(null)} /> : null}
             </article>
           ))
         )}

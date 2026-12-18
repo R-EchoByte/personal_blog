@@ -10,7 +10,14 @@ export function HomeFooter({ copyright, icp }: HomeFooterProps) {
       <span className="footer-divider" aria-hidden="true">
         ·
       </span>
-      <span className="footer-icp">{icp}</span>
+      <a
+        className="footer-icp"
+        href="https://beian.miit.gov.cn/"
+        target="_blank"
+        rel="noreferrer noopener"
+      >
+        {icp}
+      </a>
     </footer>
   );
 }

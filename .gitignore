@@ -37,3 +37,4 @@ frontend/.env
 backend/build/
 backend/dist/
 build/
+config.tar.gz

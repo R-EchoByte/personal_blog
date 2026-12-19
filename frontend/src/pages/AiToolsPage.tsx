@@ -8,6 +8,8 @@ import "./AiToolsPage.css";
 const MAGPIE_URL = "https://magpie.resohub.top/?k=1fad061a9b9b8ed6c9d32e63fb9f1f1e";
 const MAGPIE_USERNAME = "rxw";
 const MAGPIE_PASSWORD = "QC@12345Qwert";
+// 服务端资源紧张，中转站暂停开放；恢复时改回 true
+const AI_TOOLS_AVAILABLE = false;
 export default function AiToolsPage() {
   const navigate = useNavigate();
   const [loginOpen, setLoginOpen] = useState(true);
@@ -29,7 +31,7 @@ export default function AiToolsPage() {
   }, [navigate]);
 
   useEffect(() => {
-    if (!loginOpen && !errorMessage) {
+    if (AI_TOOLS_AVAILABLE && !loginOpen && !errorMessage) {
       // 弹窗已关闭且验证通过，执行导航
       window.location.href = MAGPIE_URL;
     }
@@ -59,27 +61,37 @@ export default function AiToolsPage() {
         </div>
       </main>
 
-      {loginOpen ? (
-        <SoftwareAdminLoginModal
-          title="登录 AI 中转站"
-          copy="请输入中转站账号与密码，验证通过后进入。"
-          errorMessage={errorMessage}
-          authBusy={authBusy}
-          username={loginUsername}
-          password={loginPassword}
-          submitLabel="进入中转站"
-          onClose={() => navigate("/", { replace: true })}
-          onUsernameChange={(value) => {
-            setErrorMessage("");
-            setLoginUsername(value);
-          }}
-          onPasswordChange={(value) => {
-            setErrorMessage("");
-            setLoginPassword(value);
-          }}
-          onSubmit={handleLogin}
-        />
-      ) : null}
+      {AI_TOOLS_AVAILABLE ? (
+        loginOpen ? (
+          <SoftwareAdminLoginModal
+            title="登录 AI 中转站"
+            copy="请输入中转站账号与密码，验证通过后进入。"
+            errorMessage={errorMessage}
+            authBusy={authBusy}
+            username={loginUsername}
+            password={loginPassword}
+            submitLabel="进入中转站"
+            onClose={() => navigate("/", { replace: true })}
+            onUsernameChange={(value) => {
+              setErrorMessage("");
+              setLoginUsername(value);
+            }}
+            onPasswordChange={(value) => {
+              setErrorMessage("");
+              setLoginPassword(value);
+            }}
+            onSubmit={handleLogin}
+          />
+        ) : null
+      ) : (
+        <div className="aihub-paused-card" role="status">
+          <h1>AI 中转站 · 暂未开放</h1>
+          <p>服务正在升级维护，开放时间另行通知。</p>
+          <button type="button" onClick={() => navigate("/", { replace: true })}>
+            返回首页
+          </button>
+        </div>
+      )}
     </section>
   );
 }

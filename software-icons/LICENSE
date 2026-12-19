@@ -1,0 +1,57 @@
+LobeHub brand SVG icons: @lobehub/icons-static-svg 1.107.0
+Source: https://github.com/lobehub/lobe-icons
+
+MIT License
+
+Copyright (c) 2023 LobeHub
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Additional project avatar images are obtained from the corresponding official
+GitHub organizations. Product names and brand marks belong to their owners.
+
+WSL logo: Microsoft WSL repository, Images/Square44x44Logo.altform-lightunplated_targetsize-256.png
+Source: https://github.com/microsoft/WSL (MIT License, Copyright (c) Microsoft Corporation)
+VS Code icon: https://code.visualstudio.com/assets/favicon.ico
+Microsoft product marks remain the property of Microsoft.
+
+Additional official product icons:
+PowerShell: https://github.com/PowerShell.png?size=128
+Everything: https://www.voidtools.com/favicon.ico
+tmux: https://github.com/tmux.png?size=128
+Wireshark: https://www.wireshark.org/favicon.ico
+MobaXterm: https://mobaxterm.mobatek.net/favicon.ico
+Tabby: https://tabby.sh/41c0b2191a91f83bee77.png
+draw.io: https://www.drawio.com/favicon.ico
+Nginx UI: https://nginxui.com/assets/logo.svg
+These product marks belong to their respective owners.
+
+Genspark brand icon: https://uxwing.com/genspark-ai-icon/
+Source permits personal and commercial project use without attribution.
+License: https://uxwing.com/license/
+
+OMP (Oh My Pi) official icon: https://omp.sh/favicon.png
+Product mark belongs to its respective owner.
+
+EMQX official icon: https://www.emqx.com/favicon/favicon-96x96.png
+Product mark belongs to EMQ Technologies.
+
+ThingsBoard official icon: https://iot.resohub.top/thingsboard.ico
+Source: https://github.com/thingsboard/thingsboard (Apache-2.0).
+Product mark belongs to ThingsBoard.
